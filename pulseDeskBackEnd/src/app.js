@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -18,6 +19,11 @@ export const createApp = (io) => {
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true }));
   app.use(morgan(env.nodeEnv === "production" ? "combined" : "dev"));
+  // Keep platform readiness probes outside the request quota.
+  app.get("/health", (_req, res) => {
+    const ok = mongoose.connection.readyState === 1;
+    res.status(ok ? 200 : 503).json({ ok, service: "PulseDesk API" });
+  });
   app.use(
     rateLimit({
       windowMs: 15 * 60 * 1000,
@@ -34,7 +40,6 @@ export const createApp = (io) => {
 
   app.use("/uploads", express.static(env.uploadDir, { setHeaders: (res) => res.attachment() }));
 
-  app.get("/health", (_req, res) => res.json({ ok: true, service: "PulseDesk API" }));
   app.use("/api/auth", authRoutes);
   app.use("/api/tickets", ticketRoutes);
   app.use("/api/notifications", notificationRoutes);

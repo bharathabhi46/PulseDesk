@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { env } from "../config/env.js";
 import Ticket from "../models/Ticket.js";
 import User from "../models/User.js";
-import { sendMail } from "../services/mailService.js";
+import { mailConfigured, sendMail } from "../services/mailService.js";
 import { ApiError } from "../utils/apiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { digest, signRefreshToken, signToken, verifyToken } from "../utils/jwt.js";
@@ -98,7 +98,7 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   const { email } = req.body;
   if (typeof email !== "string" || !email) throw new ApiError(400, "Email is required");
 
-  if (!env.smtp.host || !env.smtp.user || !env.smtp.pass)
+  if (!mailConfigured())
     throw new ApiError(503, "Password reset email is unavailable. Contact your administrator.");
   const user = await User.findOne({ email });
   if (!user?.isActive) {

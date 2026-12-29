@@ -9,6 +9,7 @@ let mongod;
 env.smtp = {};
 env.cloudinary = {};
 env.openAiKey = undefined;
+env.resendKey = undefined;
 env.uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), "pulse-test-"));
 
 // Set test environment configuration

@@ -19,7 +19,29 @@ export const getTransporter = () => {
   return transporter;
 };
 
+export const mailConfigured = () => {
+  if (env.resendKey) return Boolean(env.smtp.from?.trim() && !env.smtp.from.includes("@pulsedesk.local"));
+  return Boolean(env.smtp.host && env.smtp.user && env.smtp.pass);
+};
+
 export const sendMail = async ({ to, subject, html }) => {
+  if (env.resendKey) {
+    if (!mailConfigured()) throw new Error("Configure a verified MAIL_FROM for Resend");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + env.resendKey,
+        "Content-Type": "application/json",
+        "User-Agent": "PulseDesk/1.0",
+      },
+      body: JSON.stringify({ from: env.smtp.from, to: [to], subject, html }),
+      signal: AbortSignal.timeout(10000),
+      redirect: "error",
+    });
+    if (!response.ok || !(await response.json())?.id)
+      throw new Error("Email provider did not accept the message");
+    return;
+  }
   const client = getTransporter();
   if (!client) {
     if (env.nodeEnv === "development") console.info("SMTP missing. Notification email skipped.");

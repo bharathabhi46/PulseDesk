@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import OpenAI from "openai";
 import { env } from "../config/env.js";
 import cloudinary from "../config/cloudinary.js";
-import { getTransporter } from "../services/mailService.js";
+import { getTransporter, mailConfigured, sendMail } from "../services/mailService.js";
 
 async function check(name, configured, probe) {
   if (!configured) {
@@ -18,7 +18,22 @@ async function check(name, configured, probe) {
     process.exitCode = 1;
   }
 }
-const mail = getTransporter();
+async function checkEmail() {
+  if (process.env.PULSEDESK_TEST_RECIPIENT) {
+    return check("Mail submission", mailConfigured(), () => sendMail({
+      to: process.env.PULSEDESK_TEST_RECIPIENT,
+      subject: "PulseDesk delivery check",
+      html: "<p>PulseDesk test message. No action is needed.</p>",
+    }));
+  }
+  if (env.resendKey) {
+    console.log("Resend", mailConfigured() ? "configured, delivery unverified" : "missing MAIL_FROM");
+    process.exitCode = 1;
+    return;
+  }
+  const mail = getTransporter();
+  return check("SMTP", mail, () => mail.verify());
+}
 await Promise.all([
   check("MongoDB", env.mongoUri, async () => {
     try {
@@ -28,7 +43,7 @@ await Promise.all([
       await mongoose.disconnect();
     }
   }),
-  check("SMTP", mail, () => mail.verify()),
+  checkEmail(),
   check("Cloudinary", Object.values(env.cloudinary).every(Boolean), () =>
     cloudinary.api.ping({ timeout: 10000 }),
   ),
