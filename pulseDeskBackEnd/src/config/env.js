@@ -27,6 +27,7 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET || "dev-only-secret",
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "30m",
   openAiKey: process.env.OPENAI_API_KEY,
+  resendKey: process.env.RESEND_API_KEY?.trim(),
   uploadDir: "public/uploads",
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
