@@ -1,6 +1,11 @@
 import { connectDB } from "../config/db.js";
 import User from "../models/User.js";
 
+if (
+  process.env.NODE_ENV === "production" ||
+  !/^mongodb:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(process.env.MONGO_URI || "mongodb://localhost/")
+)
+  throw new Error("Demo accounts require local development MongoDB");
 await connectDB();
 
 const users = [
@@ -9,50 +14,44 @@ const users = [
     email: "superadmin@pulsedesk.dev",
     password: "SuperAdmin123!",
     role: "superadmin",
-    department: "Executive"
+    department: "Executive",
   },
   {
     name: "Admin User",
     email: "admin@pulsedesk.dev",
     password: "Admin123!",
     role: "admin",
-    department: "Operations"
+    department: "Operations",
   },
   {
     name: "Support Manager",
     email: "manager@pulsedesk.dev",
     password: "Manager123!",
     role: "manager",
-    department: "Customer Success"
+    department: "Customer Success",
   },
   {
     name: "Support Agent",
     email: "agent@pulsedesk.dev",
     password: "Agent123!",
     role: "agent",
-    department: "Support Support"
+    department: "Support",
   },
   {
     name: "Customer User",
     email: "customer@pulsedesk.dev",
     password: "Customer123!",
     role: "customer",
-    department: "Client Services"
-  }
+    department: "Client Services",
+  },
 ];
 
 for (const user of users) {
   const existing = await User.findOne({ email: user.email });
-  if (existing) {
-    existing.name = user.name;
-    existing.role = user.role;
-    existing.password = user.password;
-    existing.department = user.department;
-    await existing.save();
-  } else {
+  if (!existing) {
     await User.create(user);
   }
 }
 
-console.log("Successfully seeded 5 core PulseDesk accounts.");
+console.log("Demo setup complete. Existing accounts left unchanged.");
 process.exit(0);
