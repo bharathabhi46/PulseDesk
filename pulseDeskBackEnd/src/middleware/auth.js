@@ -12,15 +12,18 @@ export const protect = asyncHandler(async (req, _res, next) => {
   const decoded = verifyToken(token);
   const user = await User.findById(decoded.id);
 
-  if (!user || !user.isActive) throw new ApiError(401, "User not found or inactive");
+  if (!user || !user.isActive || decoded.version !== user.sessionVersion)
+    throw new ApiError(401, "User not found or inactive");
 
   req.user = user;
   next();
 });
 
-export const authorize = (...roles) => (req, _res, next) => {
-  if (!roles.includes(req.user.role)) {
-    throw new ApiError(403, "You do not have permission to access this resource");
-  }
-  next();
-};
+export const authorize =
+  (...roles) =>
+  (req, _res, next) => {
+    if (!roles.includes(req.user.role)) {
+      throw new ApiError(403, "You do not have permission to access this resource");
+    }
+    next();
+  };
