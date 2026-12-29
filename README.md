@@ -42,7 +42,7 @@ PulseDesk/
 - MongoDB local instance or MongoDB Atlas cluster
 - Cloudinary account for production uploads
 - OpenAI API key for AI responses
-- SMTP credentials for production email
+- Resend API key and verified sender for Render Free, or SMTP credentials elsewhere
 
 ### Install
 
@@ -74,6 +74,7 @@ OPENAI_API_KEY=
 CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
+RESEND_API_KEY=
 SMTP_HOST=
 SMTP_PORT=
 SMTP_USER=
@@ -170,7 +171,7 @@ The server emits `tickets:changed` to refresh authorized ticket data, `notificat
 2. Root directory: `pulseDeskBackEnd`.
 3. Build command: `npm install`.
 4. Start command: `npm start`.
-5. Add MongoDB Atlas, JWT, Cloudinary, SMTP, OpenAI, and `CLIENT_URL` env values.
+5. Add MongoDB Atlas, JWT, Cloudinary, mail, OpenAI, and `CLIENT_URL` env values.
 
 ### MongoDB Atlas
 
@@ -179,13 +180,19 @@ The server emits `tickets:changed` to refresh authorized ticket data, `notificat
 3. Create a database user.
 4. Set `MONGO_URI` in Render.
 
+### Production email and readiness
+
+Render Free blocks common SMTP ports. Set `RESEND_API_KEY` and a verified `MAIL_FROM` on the server for HTTPS email. This sends password reset links, assignment notices and reply emails through Resend. A configured Resend key takes precedence over SMTP. For other hosts, leave the key blank to use the existing SMTP settings.
+
+The Render health check uses `/health`, which returns 503 if MongoDB is disconnected. This endpoint does not verify external providers.
+
 ## Verification
 
 Run `npm run lint`, `npm run build`, and `npm test` at the repository root. The tests use temporary MongoDB databases and an isolated upload directory. The first run needs a MongoDB binary download.
 
-Run `npm run check:integrations -w pulsedesk-server` in the environment holding the credentials. It checks MongoDB, SMTP authentication, Cloudinary ping and OpenAI model access without sending email, uploading files or submitting ticket data. Missing providers or failed checks return a nonzero status. Confirm delivery, uploads and model generation separately with a staging account.
+Run `npm run check:integrations -w pulsedesk-server` in the environment holding the credentials. It checks MongoDB, SMTP authentication, Cloudinary ping and OpenAI model access without sending email, uploading files or submitting ticket data by default. The default Resend check reports unverified delivery and exits nonzero. To send one real test email, set `PULSEDESK_TEST_RECIPIENT` to your own test inbox for that command only. Provider acceptance does not prove inbox delivery. Missing providers or failed checks return a nonzero status. Confirm delivery, uploads and model generation separately with a staging account.
 
 - Set `CLIENT_URL` to the frontend origin, and use a unique random `JWT_SECRET` of at least 32 characters in production. Keep all private values on the backend.
-- Set `MAIL_FROM` to a sender authorized by the SMTP provider. Password recovery requires working email. Assignment and reply notifications still appear in the app if mail fails.
+- Set `MAIL_FROM` to a sender authorized by the mail provider. Password recovery requires working email. Assignment and reply notifications still appear in the app if mail fails.
 - Cloudinary is required for production attachments. Development files are stored under `pulseDeskBackEnd/public/uploads`. Treat attachment links as public.
 - OpenAI is optional. If absent or unavailable, PulseDesk uses local keyword rules. Configuring it sends ticket titles and descriptions to OpenAI.
