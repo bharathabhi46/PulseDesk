@@ -1,4 +1,4 @@
-import { ArrowRight, Key } from "lucide-react";
+import { Key } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { http } from "../api/http";
@@ -55,14 +55,13 @@ export const ResetPassword = () => {
       subtitle="Enter your new password below. Passwords must be at least 8 characters."
     >
       {message ? (
-        <p className="border border-mint bg-mint/10 p-3 text-sm text-ink/80 rounded">
-          {message}
-        </p>
+        <p className="border border-mint bg-mint/10 p-3 text-sm text-ink/80 rounded">{message}</p>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <Input
             label="New Password"
             type="password"
+            autoComplete="new-password"
             value={password}
             onChange={setPassword}
             required
@@ -71,15 +70,14 @@ export const ResetPassword = () => {
           <Input
             label="Confirm New Password"
             type="password"
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={setConfirmPassword}
             required
             disabled={!token || loading}
           />
           {error && (
-            <p className="border border-red-200 bg-red-50 p-3 text-sm text-red-700 rounded">
-              {error}
-            </p>
+            <p className="border border-red-200 bg-red-50 p-3 text-sm text-red-700 rounded">{error}</p>
           )}
           <button
             disabled={!token || loading}
