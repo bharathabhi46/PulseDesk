@@ -12,6 +12,7 @@ import { errorHandler, notFound } from "./middleware/errorHandler.js";
 export const createApp = (io) => {
   const app = express();
 
+  if (process.env.RENDER) app.set("trust proxy", 1);
   app.use(helmet());
   app.use(cors({ origin: env.clientUrl, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
@@ -22,8 +23,8 @@ export const createApp = (io) => {
       windowMs: 15 * 60 * 1000,
       limit: 300,
       standardHeaders: true,
-      legacyHeaders: false
-    })
+      legacyHeaders: false,
+    }),
   );
 
   app.use((req, _res, next) => {
@@ -31,7 +32,7 @@ export const createApp = (io) => {
     next();
   });
 
-  app.use("/uploads", express.static("public/uploads"));
+  app.use("/uploads", express.static(env.uploadDir, { setHeaders: (res) => res.attachment() }));
 
   app.get("/health", (_req, res) => res.json({ ok: true, service: "PulseDesk API" }));
   app.use("/api/auth", authRoutes);

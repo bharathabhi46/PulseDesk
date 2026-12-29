@@ -12,3 +12,5 @@ coverage
 .render
 .env.production
 .env.development
+
+pulseDeskBackEnd/public/uploads/

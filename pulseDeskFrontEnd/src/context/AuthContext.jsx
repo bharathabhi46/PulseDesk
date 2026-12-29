@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useCallback, useState } from "react";
 import { http } from "../api/http";
 
 const AuthContext = createContext(null);
@@ -8,7 +8,22 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem("pulsedesk_token"));
   const [loading, setLoading] = useState(Boolean(token));
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
+    const refresh = () => setToken(localStorage.getItem("pulsedesk_token"));
+    const sync = (e) => {
+      if (e.key === "pulsedesk_refresh_token") window.location.reload();
+    };
+    window.addEventListener("session-renewed", refresh);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("session-renewed", refresh);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  useEffect(() => {
+    let active = true;
     const loadMe = async () => {
       if (!token) {
         setLoading(false);
@@ -16,17 +31,26 @@ export const AuthProvider = ({ children }) => {
       }
       try {
         const { data } = await http.get("/auth/me");
-        setUser(data.user);
-      } catch {
+        if (active) setUser(data.user);
+      } catch (err) {
+        if (!active) return;
+        if (err.response?.status !== 401) {
+          setFailed(true);
+          return;
+        }
+        setUser(null);
         localStorage.removeItem("pulsedesk_token");
         localStorage.removeItem("pulsedesk_refresh_token");
         setToken(null);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     loadMe();
-  }, [token]);
+    return () => {
+      active = false;
+    };
+  }, [token, attempt]);
 
   const login = async (payload) => {
     const { data } = await http.post("/auth/login", payload);
@@ -46,26 +70,38 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    await http.post("/auth/logout", {}, { timeout: 3000 }).catch(() => {});
+    clearSession();
+  };
+  const clearSession = useCallback(() => {
     localStorage.removeItem("pulsedesk_token");
+    setFailed(false);
     localStorage.removeItem("pulsedesk_refresh_token");
     setToken(null);
     setUser(null);
-  };
+  }, []);
 
-  const value = useMemo(
-    () => ({
+  const value = {
       user,
       token,
       loading,
       login,
       signup,
       logout,
-      isStaff: ["superadmin", "admin", "manager", "agent"].includes(user?.role)
-    }),
-    [user, token, loading]
-  );
+      clearSession,
+      isStaff: ["superadmin", "admin", "manager", "agent"].includes(user?.role),
+  };
 
+  if (failed && !user && token) return (
+    <main className="grid min-h-screen place-content-center gap-4">
+      <p>Couldn’t connect to PulseDesk.</p>
+      <button className="primary" onClick={() => { setFailed(false); setLoading(true); retry(attempt + 1); }}>
+        Try again
+      </button>
+      <button onClick={clearSession}>Sign out</button>
+    </main>
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 

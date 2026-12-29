@@ -6,7 +6,7 @@ import { UserPlus, UserCheck, UserX, Shield } from "lucide-react";
 export const Team = () => {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
-  
+
   // Create staff form state
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "agent", department: "" });
   const [error, setError] = useState("");
@@ -20,7 +20,7 @@ export const Team = () => {
       const { data } = await http.get("/auth/users");
       setUsers(data.users);
     } catch (err) {
-      console.error("Error loading team users", err);
+      setError(err.response?.data?.message || "Could not load the directory. Refresh to retry.");
     }
   };
 
@@ -51,7 +51,7 @@ export const Team = () => {
       await http.patch(`/auth/users/${user._id}`, { isActive: !user.isActive });
       fetchUsers();
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to update user status.");
+      window.alert(err.response?.data?.message || "Failed to update user status.");
     }
   };
 
@@ -60,7 +60,7 @@ export const Team = () => {
       await http.patch(`/auth/users/${userId}`, { role: newRole });
       fetchUsers();
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to update user role.");
+      window.alert(err.response?.data?.message || "Failed to update user role.");
     }
   };
 
@@ -68,18 +68,19 @@ export const Team = () => {
     try {
       await http.patch(`/auth/users/${userId}`, { department: newDept });
     } catch (err) {
-      console.error("Failed to update department", err);
+      setError(err.response?.data?.message || "Department was not saved.");
     }
   };
 
   return (
-    <div className={`grid gap-6 ${isAdmin ? "xl:grid-cols-[1fr_360px]" : "grid-cols-1"}`}>
+    <div className={`grid gap-6 ${isAdmin ? "2xl:grid-cols-[minmax(0,1fr)_320px]" : "grid-cols-1"}`}>
       {/* Users List Table */}
-      <section className="space-y-4">
+      <section className="min-w-0 space-y-4">
         <div className="flex items-center justify-between border-b border-line pb-2">
           <h2 className="text-xl font-bold text-ink">Team Directory</h2>
           <span className="text-xs text-ink/45">{users.length} members</span>
         </div>
+        {error && <p role="alert">{error}</p>}
         <div className="overflow-x-auto border border-line bg-white shadow-soft rounded">
           <table className="w-full text-left text-sm border-collapse">
             <thead className="border-b border-line bg-surface text-ink/60">
@@ -94,7 +95,10 @@ export const Team = () => {
             </thead>
             <tbody>
               {users.map((user) => (
-                <tr key={user._id} className="border-b border-line last:border-b-0 hover:bg-surface/20 transition">
+                <tr
+                  key={user._id}
+                  className="border-b border-line last:border-b-0 hover:bg-surface/20 transition"
+                >
                   <td className="px-4 py-3 font-medium text-ink">
                     <div className="flex items-center gap-1.5">
                       {user.role === "superadmin" && <Shield size={14} className="text-coral" />}
@@ -103,7 +107,7 @@ export const Team = () => {
                   </td>
                   <td className="px-4 py-3 text-ink/65">{user.email}</td>
                   <td className="px-4 py-3 text-ink/65">
-                    {isAdmin ? (
+                    {isAdmin && (currentUser.role === "superadmin" || user.role !== "superadmin") ? (
                       <input
                         type="text"
                         defaultValue={user.department || ""}
@@ -116,7 +120,9 @@ export const Team = () => {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    {isAdmin && user._id !== currentUser._id ? (
+                    {isAdmin &&
+                    user._id !== currentUser._id &&
+                    (currentUser.role === "superadmin" || user.role !== "superadmin") ? (
                       <select
                         value={user.role}
                         onChange={(e) => handleRoleChange(user._id, e.target.value)}
@@ -126,7 +132,7 @@ export const Team = () => {
                         <option value="agent">Agent</option>
                         <option value="manager">Manager</option>
                         <option value="admin">Admin</option>
-                        <option value="superadmin">Super Admin</option>
+                        {currentUser.role === "superadmin" && <option value="superadmin">Super Admin</option>}
                       </select>
                     ) : (
                       <span className="capitalize px-2 py-0.5 text-xs font-semibold bg-surface border border-line text-ink rounded">
@@ -135,17 +141,20 @@ export const Team = () => {
                     )}
                   </td>
                   <td className="px-4 py-3 text-ink/65">
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold border ${
-                      user.isActive 
-                        ? "bg-mint/10 border-mint/20 text-ink/80" 
-                        : "bg-coral/10 border-coral/20 text-coral"
-                    }`}>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold border ${
+                        user.isActive
+                          ? "bg-mint/10 border-mint/20 text-ink/80"
+                          : "bg-coral/10 border-coral/20 text-coral"
+                      }`}
+                    >
                       {user.isActive ? "Active" : "Inactive"}
                     </span>
                   </td>
                   {isAdmin && (
                     <td className="px-4 py-3 text-center">
-                      {user._id !== currentUser._id ? (
+                      {user._id !== currentUser._id &&
+                      (currentUser.role === "superadmin" || user.role !== "superadmin") ? (
                         <button
                           onClick={() => handleToggleActive(user)}
                           className={`p-1.5 border rounded transition ${
@@ -158,7 +167,9 @@ export const Team = () => {
                           {user.isActive ? <UserX size={15} /> : <UserCheck size={15} />}
                         </button>
                       ) : (
-                        <span className="text-2xs text-ink/40 font-medium">Current User</span>
+                        <span className="text-2xs text-ink/40 font-medium">
+                          {user._id === currentUser._id ? "Current user" : "Restricted"}
+                        </span>
                       )}
                     </td>
                   )}
@@ -172,12 +183,15 @@ export const Team = () => {
       {/* Admin User Management Sidebar */}
       {isAdmin && (
         <aside className="space-y-4">
-          <form onSubmit={handleCreateStaff} className="border border-line bg-white p-5 shadow-soft rounded space-y-4">
+          <form
+            onSubmit={handleCreateStaff}
+            className="border border-line bg-white p-5 shadow-soft rounded space-y-4"
+          >
             <div className="flex items-center gap-2 text-ink border-b border-line pb-2 mb-2">
               <UserPlus size={18} />
               <h3 className="font-bold text-base">Add Staff Member</h3>
             </div>
-            
+
             <label className="block text-sm">
               <span className="text-ink/60 font-semibold">Name</span>
               <input
@@ -206,6 +220,8 @@ export const Team = () => {
               <span className="text-ink/60 font-semibold">Temp Password</span>
               <input
                 type="password"
+                minLength={8}
+                autoComplete="new-password"
                 required
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -225,7 +241,7 @@ export const Team = () => {
                   <option value="agent">Agent</option>
                   <option value="manager">Manager</option>
                   <option value="admin">Admin</option>
-                  <option value="superadmin">Super Admin</option>
+                  {currentUser.role === "superadmin" && <option value="superadmin">Super Admin</option>}
                 </select>
               </label>
 
@@ -241,16 +257,8 @@ export const Team = () => {
               </label>
             </div>
 
-            {error && (
-              <p className="border border-red-200 bg-red-50 p-2.5 text-xs text-red-700 rounded whitespace-pre-wrap">
-                {error}
-              </p>
-            )}
-
             {success && (
-              <p className="border border-mint bg-mint/10 p-2.5 text-xs text-ink/80 rounded">
-                {success}
-              </p>
+              <p className="border border-mint bg-mint/10 p-2.5 text-xs text-ink/80 rounded">{success}</p>
             )}
 
             <button

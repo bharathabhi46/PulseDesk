@@ -6,9 +6,9 @@ const attachmentSchema = new mongoose.Schema(
     publicId: String,
     resourceType: String,
     originalName: String,
-    size: Number
+    size: Number,
   },
-  { _id: false }
+  { _id: false },
 );
 
 const ticketSchema = new mongoose.Schema(
@@ -20,33 +20,34 @@ const ticketSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: ["open", "in_progress", "waiting_on_customer", "resolved", "closed"],
-      default: "open"
+      default: "open",
     },
     priority: {
       type: String,
       enum: ["low", "medium", "high", "urgent"],
-      default: "medium"
+      default: "medium",
     },
     category: { type: String, default: "General" },
     tags: [{ type: String, trim: true }],
     attachments: [attachmentSchema],
     ai: {
+      source: String,
       summary: String,
       suggestedReply: String,
       sentiment: {
         label: { type: String, enum: ["positive", "neutral", "negative", "angry"], default: "neutral" },
-        score: { type: Number, default: 0 }
+        score: { type: Number, default: 0 },
       },
       detectedPriority: {
         type: String,
         enum: ["low", "medium", "high", "urgent"],
-        default: "medium"
-      }
+        default: "medium",
+      },
     },
     firstResponseAt: Date,
-    resolvedAt: Date
+    resolvedAt: Date,
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 ticketSchema.index({ title: "text", description: "text", tags: "text" });

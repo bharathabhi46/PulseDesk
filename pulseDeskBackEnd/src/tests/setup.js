@@ -2,9 +2,14 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import { env } from "../config/env.js";
 import fs from "fs/promises";
+import os from "node:os";
 import path from "path";
 
 let mongod;
+env.smtp = {};
+env.cloudinary = {};
+env.openAiKey = undefined;
+env.uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), "pulse-test-"));
 
 // Set test environment configuration
 process.env.NODE_ENV = "test";
@@ -13,9 +18,11 @@ env.jwtSecret = "test-secret-value-longer-than-32-characters-123456789";
 
 beforeAll(async () => {
   // Start the in-memory MongoDB instance
-  mongod = await MongoMemoryServer.create();
+  mongod = await MongoMemoryServer.create({
+    instance: { args: ["--nounixsocket", "--setParameter", "diagnosticDataCollectionEnabled=false"] },
+  });
   const uri = mongod.getUri();
-  
+
   process.env.MONGO_URI = uri;
   env.mongoUri = uri;
 
@@ -40,14 +47,5 @@ afterAll(async () => {
     await mongod.stop();
   }
 
-  // Clean up any test upload files
-  const uploadDir = path.join(process.cwd(), "public", "uploads");
-  try {
-    const files = await fs.readdir(uploadDir);
-    for (const file of files) {
-      await fs.unlink(path.join(uploadDir, file));
-    }
-  } catch (err) {
-    // Ignore if directory doesn't exist
-  }
+  await fs.rm(env.uploadDir, { recursive: true, force: true });
 });

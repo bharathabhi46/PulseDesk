@@ -1,3 +1,5 @@
+> Historical architecture notes. See [README](README.md) for current setup, roles, authentication, events and local demo credentials.
+
 # PulseDesk Complete Knowledge Transfer Document
 
 This document is a full technical handover for the PulseDesk project. It is written for a new developer who has never seen the codebase before and needs to understand, maintain, extend, debug, deploy, and rebuild it.
@@ -1237,7 +1239,7 @@ State:
 Default form:
 
 - Email: `admin@pulsedesk.dev`.
-- Password: `Password123`.
+- Local demo password: `Admin123!`.
 
 `submit(event)`:
 
@@ -3573,7 +3575,7 @@ npm.cmd run seed
 Demo:
 
 ```text
-admin@pulsedesk.dev / Password123
+admin@pulsedesk.dev / Admin123!
 ```
 
 ### API 401

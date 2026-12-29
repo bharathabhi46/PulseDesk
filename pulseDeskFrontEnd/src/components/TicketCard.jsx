@@ -1,25 +1,41 @@
 import { Link } from "react-router-dom";
 import { Badge } from "./Badge";
-import { formatDate, priorityClass, statusClass } from "../utils/format";
-
-export const TicketCard = ({ ticket }) => (
-  <Link
-    to={`/tickets/${ticket._id}`}
-    className="block border border-line bg-white p-4 shadow-soft transition hover:-translate-y-0.5 hover:border-mint"
-  >
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h3 className="font-semibold text-ink">{ticket.title}</h3>
-        <p className="mt-1 line-clamp-2 text-sm text-ink/65">{ticket.description}</p>
+import { priorityClass, statusClass, formatDate } from "../utils/format";
+import { Inbox } from "lucide-react";
+export function TicketCard({ ticket: t }) {
+  return (
+    <Link className="ticketRow" to={"/tickets/" + t._id}>
+      <div className="min-w-0">
+        <strong className="block truncate">{t.title}</strong>
+        <div className="truncate text-xs text-slate-500 mt-1">
+          #{t._id.slice(-6).toUpperCase()} · {t.customer?.name} · {t.category}
+        </div>
       </div>
-      <div className="flex gap-2">
-        <Badge className={statusClass[ticket.status]}>{ticket.status}</Badge>
-        <Badge className={priorityClass[ticket.priority]}>{ticket.priority}</Badge>
+      <Badge className={statusClass[t.status]}>{t.status}</Badge>
+      <Badge className={priorityClass[t.priority]}>{t.priority}</Badge>
+      <span className="text-slate-500 truncate text-xs">{t.assignedTo?.name || "Unassigned"}</span>
+      <time className="text-slate-500 text-xs">{formatDate(t.updatedAt)}</time>
+    </Link>
+  );
+}
+export function TicketList({ tickets }) {
+  return tickets.length ? (
+    <div>
+      <div className="ticketRow labels">
+        <span>Subject</span>
+        <span>Status</span>
+        <span>Priority</span>
+        <span>Owner</span>
+        <span>Updated</span>
       </div>
+      {tickets.map((ticket) => (
+        <TicketCard ticket={ticket} key={ticket._id} />
+      ))}
     </div>
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-ink/55">
-      <span>Customer: {ticket.customer?.name || "Unknown"}</span>
-      <span>Updated {formatDate(ticket.updatedAt)}</span>
+  ) : (
+    <div className="py-14 text-center text-slate-500">
+      <Inbox size={30} className="mx-auto mb-3" />
+      No tickets in this view
     </div>
-  </Link>
-);
+  );
+}

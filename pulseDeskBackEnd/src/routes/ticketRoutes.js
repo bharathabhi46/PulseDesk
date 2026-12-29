@@ -5,7 +5,7 @@ import {
   getAnalytics,
   getTicket,
   listTickets,
-  updateTicket
+  updateTicket,
 } from "../controllers/ticketController.js";
 import { createMessage } from "../controllers/messageController.js";
 import { authorize, protect } from "../middleware/auth.js";
@@ -14,10 +14,13 @@ import { upload } from "../middleware/upload.js";
 const router = express.Router();
 
 router.use(protect);
-router.get("/analytics", authorize("admin", "agent"), getAnalytics);
+router.get("/analytics", authorize("superadmin", "manager", "admin", "agent"), getAnalytics);
 router.route("/").get(listTickets).post(upload.array("attachments", 5), createTicket);
-router.route("/:id").get(getTicket).patch(authorize("admin", "agent"), updateTicket);
-router.patch("/:id/assign", authorize("admin", "agent"), assignTicket);
+router
+  .route("/:id")
+  .get(getTicket)
+  .patch(authorize("superadmin", "manager", "admin", "agent"), updateTicket);
+router.patch("/:id/assign", authorize("superadmin", "manager", "admin", "agent"), assignTicket);
 router.post("/:ticketId/messages", upload.array("attachments", 5), createMessage);
 
 export default router;

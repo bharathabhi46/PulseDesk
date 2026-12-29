@@ -11,23 +11,24 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      validate: [validator.isEmail, "Please provide a valid email"]
+      validate: [validator.isEmail, "Please provide a valid email"],
     },
-    password: { type: String, required: true, minlength: 8, select: false },
+    password: { type: String, required: true, minlength: 8, select: false, validate: (value) => Buffer.byteLength(value) <= 72 },
     role: {
       type: String,
       enum: ["superadmin", "admin", "manager", "agent", "customer"],
-      default: "customer"
+      default: "customer",
     },
     avatarUrl: String,
     department: String,
     isActive: { type: Boolean, default: true },
     lastSeenAt: Date,
+    sessionVersion: { type: Number, default: 0 },
     refreshToken: { type: String, select: false },
     passwordResetToken: String,
-    passwordResetExpires: Date
+    passwordResetExpires: Date,
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 userSchema.pre("save", async function hashPassword(next) {
@@ -42,6 +43,7 @@ userSchema.methods.comparePassword = function comparePassword(candidate) {
 
 userSchema.methods.toSafeObject = function toSafeObject() {
   const user = this.toObject();
+  delete user.sessionVersion;
   delete user.password;
   delete user.refreshToken;
   delete user.passwordResetToken;
@@ -51,6 +53,5 @@ userSchema.methods.toSafeObject = function toSafeObject() {
 
 userSchema.index({ role: 1 });
 userSchema.index({ isActive: 1 });
-userSchema.index({ email: 1 });
 
 export default mongoose.model("User", userSchema);

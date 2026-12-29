@@ -22,11 +22,23 @@ export const Signup = () => {
   };
 
   return (
-    <AuthScreen title="Create account" subtitle="Start a customer workspace or join as invited staff.">
+    <AuthScreen title="Create account" subtitle="Create a customer account to submit and track tickets.">
       <form onSubmit={submit} className="space-y-4">
         <Input label="Name" value={form.name} onChange={(name) => setForm({ ...form, name })} />
-        <Input label="Email" type="email" value={form.email} onChange={(email) => setForm({ ...form, email })} />
-        <Input label="Password" type="password" value={form.password} onChange={(password) => setForm({ ...form, password })} />
+        <Input
+          label="Email"
+          type="email"
+          value={form.email}
+          onChange={(email) => setForm({ ...form, email })}
+        />
+        <Input
+          label="Password (8+ characters)"
+          minLength={8}
+          autoComplete="new-password"
+          type="password"
+          value={form.password}
+          onChange={(password) => setForm({ ...form, password })}
+        />
         {error && <p className="border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <button className="focus-ring flex w-full items-center justify-center gap-2 bg-ink px-4 py-3 font-semibold text-white">
           Create account
@@ -34,7 +46,10 @@ export const Signup = () => {
         </button>
       </form>
       <p className="mt-5 text-sm text-ink/60">
-        Already have an account? <Link className="font-semibold text-ink" to="/login">Sign in</Link>
+        Already have an account?{" "}
+        <Link className="font-semibold text-ink" to="/login">
+          Sign in
+        </Link>
       </p>
     </AuthScreen>
   );

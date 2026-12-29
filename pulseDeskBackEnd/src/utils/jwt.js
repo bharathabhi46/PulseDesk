@@ -1,14 +1,17 @@
 import jwt from "jsonwebtoken";
+import { randomUUID, createHash } from "node:crypto";
 import { env } from "../config/env.js";
 
-export const signToken = (user) =>
-  jwt.sign({ id: user._id, role: user.role }, env.jwtSecret, {
-    expiresIn: env.jwtExpiresIn
+const sign = (user, kind, expiresIn) =>
+  jwt.sign({ id: user._id, kind, version: user.sessionVersion }, env.jwtSecret, {
+    expiresIn,
+    jwtid: randomUUID(),
   });
-
-export const signRefreshToken = (user) =>
-  jwt.sign({ id: user._id }, env.jwtSecret, {
-    expiresIn: "30d"
-  });
-
-export const verifyToken = (token) => jwt.verify(token, env.jwtSecret);
+export const signToken = (user) => sign(user, "access", env.jwtExpiresIn);
+export const signRefreshToken = (user) => sign(user, "refresh", "30d");
+export const digest = (token) => createHash("sha256").update(token).digest("hex");
+export const verifyToken = (token, kind = "access") => {
+  const claims = jwt.verify(token, env.jwtSecret);
+  if (claims.kind !== kind) throw new jwt.JsonWebTokenError("Invalid token type");
+  return claims;
+};

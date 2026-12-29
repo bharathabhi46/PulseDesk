@@ -1,3 +1,5 @@
+import { changed, checkTicket } from "../utils/access.js";
+import validator from "validator";
 import { env } from "../config/env.js";
 import Message from "../models/Message.js";
 import Notification from "../models/Notification.js";
@@ -8,35 +10,32 @@ import { uploadFiles } from "../services/uploadService.js";
 import { ApiError } from "../utils/apiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
-export const executeMessageCreation = async ({ ticketId, sender, body, attachments = [], isInternal = false, io }) => {
+export const executeMessageCreation = async ({ ticketId, sender, body, files, isInternal = false, io }) => {
   const ticket = await Ticket.findById(ticketId);
   if (!ticket) throw new ApiError(404, "Ticket not found");
 
   const isCustomer = sender.role === "customer";
-  if (isCustomer && String(ticket.customer) !== String(sender._id)) {
-    throw new ApiError(403, "You cannot reply to this ticket");
-  }
-
+  checkTicket(ticket, sender);
+  if (isInternal && files?.length) throw new ApiError(400, "Internal notes are text only");
+  const attachments = await uploadFiles(files);
   const message = await Message.create({
     ticket: ticket._id,
     sender: sender._id,
     body: body || "",
     attachments,
     isInternal: isInternal && !isCustomer,
-    readBy: [sender._id]
+    readBy: [sender._id],
   });
 
   // Calculate response stats and reset status
-  if (!ticket.firstResponseAt && !isCustomer) {
+  if (!ticket.firstResponseAt && !isCustomer && !isInternal) {
     ticket.firstResponseAt = new Date();
   }
+  if (isCustomer) ticket.resolvedAt = undefined;
   ticket.status = isCustomer ? "open" : ticket.status;
   await ticket.save();
 
   const populated = await message.populate("sender", "name email role avatarUrl");
-
-  // Broadcast new message in real-time
-  io?.to(`ticket:${ticket._id}`).emit("message:created", populated);
 
   // Manage notifications & emails
   const notificationsToCreate = [];
@@ -49,36 +48,39 @@ export const executeMessageCreation = async ({ ticketId, sender, body, attachmen
         title: "New reply on assigned ticket",
         body: `${sender.name}: ${cleanBody.slice(0, 80)}`,
         type: "message",
-        link: `/tickets/${ticket._id}`
+        link: `/tickets/${ticket._id}`,
       });
 
       const agent = await User.findById(ticket.assignedTo);
-      if (agent) {
-        await sendMail({
+      if (agent?.isActive && agent.role !== "customer") {
+        void sendMail({
           to: agent.email,
           subject: `PulseDesk: Reply on ticket "${ticket.title}"`,
           html: `
             <div style="font-family: sans-serif; padding: 20px; color: #16211f; background-color: #f7f8f3;">
-              <h3>New reply from customer ${sender.name}</h3>
-              <p>Ticket: <strong>${ticket.title}</strong></p>
+              <h3>New reply from customer ${validator.escape(sender.name)}</h3>
+              <p>Ticket: <strong>${validator.escape(ticket.title)}</strong></p>
               <blockquote style="border-left: 4px solid #66c3a6; padding-left: 10px; margin-left: 0; color: #555;">
-                ${cleanBody}
+                ${validator.escape(cleanBody)}
               </blockquote>
               <a href="${env.clientUrl}/tickets/${ticket._id}" style="display: inline-block; padding: 10px 18px; background-color: #16211f; color: white; text-decoration: none; font-weight: bold; margin-top: 15px;">View Ticket</a>
             </div>
-          `
-        }).catch(err => console.error("[Mail Error]", err));
+          `,
+        }).catch(() => console.warn("Reply email unavailable"));
       }
     } else {
       // Notify all staff
-      const staff = await User.find({ role: { $in: ["superadmin", "admin", "manager", "agent"] } });
+      const staff = await User.find({
+        isActive: true,
+        role: { $in: ["superadmin", "admin", "manager", "agent"] },
+      });
       staff.forEach((member) => {
         notificationsToCreate.push({
           user: member._id,
           title: "New customer reply",
           body: `${sender.name}: ${cleanBody.slice(0, 80)}`,
           type: "message",
-          link: `/tickets/${ticket._id}`
+          link: `/tickets/${ticket._id}`,
         });
       });
     }
@@ -89,25 +91,25 @@ export const executeMessageCreation = async ({ ticketId, sender, body, attachmen
       title: "New reply on your ticket",
       body: `${sender.name}: ${cleanBody.slice(0, 80)}`,
       type: "message",
-      link: `/tickets/${ticket._id}`
+      link: `/tickets/${ticket._id}`,
     });
 
     const customer = await User.findById(ticket.customer);
     if (customer) {
-      await sendMail({
+      void sendMail({
         to: customer.email,
         subject: `PulseDesk Update: New reply on "${ticket.title}"`,
         html: `
           <div style="font-family: sans-serif; padding: 20px; color: #16211f; background-color: #f7f8f3;">
             <h3>Our support team has replied to your ticket</h3>
-            <p>Ticket: <strong>${ticket.title}</strong></p>
+            <p>Ticket: <strong>${validator.escape(ticket.title)}</strong></p>
             <blockquote style="border-left: 4px solid #66c3a6; padding-left: 10px; margin-left: 0; color: #555;">
-              ${cleanBody}
+              ${validator.escape(cleanBody)}
             </blockquote>
             <a href="${env.clientUrl}/tickets/${ticket._id}" style="display: inline-block; padding: 10px 18px; background-color: #16211f; color: white; text-decoration: none; font-weight: bold; margin-top: 15px;">View Response</a>
           </div>
-        `
-      }).catch(err => console.error("[Mail Error]", err));
+        `,
+      }).catch(() => console.warn("Reply email unavailable"));
     }
   }
 
@@ -118,23 +120,15 @@ export const executeMessageCreation = async ({ ticketId, sender, body, attachmen
     });
   }
 
-  // Broadcast updated ticket so details/lists update
-  const populatedTicket = await ticket.populate([
-    { path: "customer", select: "name email role avatarUrl" },
-    { path: "assignedTo", select: "name email role avatarUrl department" }
-  ]);
-  io?.to("staff").emit("ticket:updated", populatedTicket);
-  io?.to(`user:${ticket.customer}`).emit("ticket:updated", populatedTicket);
-
+  changed(io, ticket);
   return populated;
 };
 
 export const createMessage = asyncHandler(async (req, res) => {
-  const attachments = await uploadFiles(req.files);
   const body = req.body.body;
-  const isInternal = Boolean(req.body.isInternal);
+  const isInternal = [true, "true"].includes(req.body.isInternal);
 
-  if (!body?.trim() && !attachments.length) {
+  if ((body !== undefined && typeof body !== "string") || (!body?.trim() && !req.files?.length)) {
     throw new ApiError(400, "Message body or attachments are required");
   }
 
@@ -142,9 +136,9 @@ export const createMessage = asyncHandler(async (req, res) => {
     ticketId: req.params.ticketId,
     sender: req.user,
     body: body || "",
-    attachments,
+    files: req.files,
     isInternal,
-    io: req.io
+    io: req.io,
   });
 
   res.status(201).json({ success: true, message });

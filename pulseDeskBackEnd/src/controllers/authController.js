@@ -1,55 +1,48 @@
 import crypto from "crypto";
 import { env } from "../config/env.js";
+import Ticket from "../models/Ticket.js";
 import User from "../models/User.js";
 import { sendMail } from "../services/mailService.js";
 import { ApiError } from "../utils/apiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { signRefreshToken, signToken, verifyToken } from "../utils/jwt.js";
+import { digest, signRefreshToken, signToken, verifyToken } from "../utils/jwt.js";
 
 const authResponse = async (user, statusCode, res) => {
   const token = signToken(user);
   const refreshToken = signRefreshToken(user);
 
-  user.refreshToken = refreshToken;
+  user.refreshToken = digest(refreshToken);
   await user.save({ validateBeforeSave: false });
-
-  res.cookie("refreshToken", refreshToken, {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "strict",
-    maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
-  });
 
   res.status(statusCode).json({
     success: true,
     token,
     refreshToken,
-    user: user.toSafeObject()
+    user: user.toSafeObject(),
   });
 };
 
 export const signup = asyncHandler(async (req, res) => {
-  const { name, email, password, role = "customer" } = req.body;
-  
+  const { name, email, password } = req.body;
+
   // Basic validation
-  if (!name?.trim() || !email?.trim() || !password?.trim()) {
+  if (![name, email, password].every((value) => typeof value === "string" && value.trim())) {
     throw new ApiError(400, "All fields are required");
   }
-  if (password.length < 8) {
-    throw new ApiError(400, "Password must be at least 8 characters");
+  if (typeof password !== "string" || !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72) {
+    throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
   }
 
   const existing = await User.findOne({ email });
   if (existing) throw new ApiError(409, "Email is already registered");
 
-  const safeRole = ["admin", "superadmin"].includes(req.user?.role) ? role : "customer";
-  const user = await User.create({ name, email, password, role: safeRole });
+  const user = await User.create({ name, email, password, role: "customer" });
   await authResponse(user, 201, res);
 });
 
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
     throw new ApiError(400, "Email and password are required");
   }
 
@@ -72,47 +65,43 @@ export const me = asyncHandler(async (req, res) => {
 });
 
 export const listUsers = asyncHandler(async (req, res) => {
-  const users = await User.find().sort({ createdAt: -1 });
-  res.json({ success: true, users: users.map(u => u.toSafeObject()) });
+  const users = await User.find(
+    ["superadmin", "admin"].includes(req.user.role) ? {} : { role: { $ne: "customer" } },
+  ).sort({ createdAt: -1 });
+  res.json({ success: true, users: users.map((u) => u.toSafeObject()) });
 });
 
 export const refresh = asyncHandler(async (req, res) => {
-  let refreshToken = req.body.refreshToken || req.query.refreshToken;
-  
-  if (!refreshToken && req.headers.cookie) {
-    const cookies = req.headers.cookie.split(";").reduce((acc, cookie) => {
-      const [key, val] = cookie.trim().split("=");
-      acc[key] = val;
-      return acc;
-    }, {});
-    refreshToken = cookies.refreshToken;
-  }
+  const { refreshToken } = req.body;
+  if (typeof refreshToken !== "string") throw new ApiError(401, "Refresh token required");
+  const decoded = verifyToken(refreshToken, "refresh");
+  const user = await User.findOne({ _id: decoded.id, refreshToken: digest(refreshToken), isActive: true });
+  if (!user || user.sessionVersion !== decoded.version) throw new ApiError(401, "Session expired");
+  res.json({ success: true, token: signToken(user) });
+});
 
-  if (!refreshToken) {
-    throw new ApiError(401, "Refresh token is required");
-  }
+const revoke = (user, io) => {
+  user.sessionVersion++;
+  user.refreshToken = undefined;
+  user.passwordResetToken = undefined;
+  user.passwordResetExpires = undefined;
+  io?.in?.(`user:${user._id}`).disconnectSockets(true);
+};
 
-  try {
-    const decoded = verifyToken(refreshToken);
-    const user = await User.findById(decoded.id).select("+refreshToken");
-
-    if (!user || user.refreshToken !== refreshToken || !user.isActive) {
-      throw new ApiError(401, "Invalid or expired refresh token");
-    }
-
-    const token = signToken(user);
-    res.json({ success: true, token });
-  } catch (error) {
-    throw new ApiError(401, "Invalid or expired refresh token");
-  }
+export const logout = asyncHandler(async (req, res) => {
+  revoke(req.user, req.io);
+  await req.user.save();
+  res.sendStatus(204);
 });
 
 export const forgotPassword = asyncHandler(async (req, res) => {
   const { email } = req.body;
-  if (!email) throw new ApiError(400, "Email is required");
+  if (typeof email !== "string" || !email) throw new ApiError(400, "Email is required");
 
+  if (!env.smtp.host || !env.smtp.user || !env.smtp.pass)
+    throw new ApiError(503, "Password reset email is unavailable. Contact your administrator.");
   const user = await User.findOne({ email });
-  if (!user) {
+  if (!user?.isActive) {
     // Return success to prevent email enumeration attacks
     return res.json({ success: true, message: "If an account exists, a reset link has been sent." });
   }
@@ -137,9 +126,9 @@ export const forgotPassword = asyncHandler(async (req, res) => {
     await sendMail({
       to: user.email,
       subject: "PulseDesk Password Reset Request",
-      html
+      html,
     });
-    res.json({ success: true, message: "Password reset link sent to email." });
+    res.json({ success: true, message: "If an account exists, a reset link has been sent." });
   } catch (err) {
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
@@ -150,39 +139,44 @@ export const forgotPassword = asyncHandler(async (req, res) => {
 
 export const resetPassword = asyncHandler(async (req, res) => {
   const { token, password } = req.body;
-  if (!token || !password) {
+  if (typeof token !== "string" || !token || typeof password !== "string" || !password.trim()) {
     throw new ApiError(400, "Token and new password are required");
   }
-  if (password.length < 8) {
-    throw new ApiError(400, "Password must be at least 8 characters");
+  if (typeof password !== "string" || !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72) {
+    throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
   }
 
   const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
-  const user = await User.findOne({
-    passwordResetToken: hashedToken,
-    passwordResetExpires: { $gt: Date.now() }
-  });
+  const user = await User.findOneAndUpdate(
+    {
+      isActive: true,
+      passwordResetToken: hashedToken,
+      passwordResetExpires: { $gt: Date.now() },
+    },
+    { $unset: { passwordResetToken: 1, passwordResetExpires: 1 } },
+    { new: true },
+  );
 
   if (!user) {
     throw new ApiError(400, "Password reset token is invalid or has expired");
   }
 
   user.password = password;
-  user.passwordResetToken = undefined;
-  user.passwordResetExpires = undefined;
+  revoke(user, req.io);
   await user.save();
-
-  await authResponse(user, 200, res);
+  res.json({ success: true });
 });
 
 // Admin User Management
 export const createStaff = asyncHandler(async (req, res) => {
   const { name, email, password, role, department } = req.body;
 
-  if (!name?.trim() || !email?.trim() || !password?.trim() || !role) {
+  if (![name, email, password].every((value) => typeof value === "string" && value.trim()) || !role) {
     throw new ApiError(400, "Name, email, password, and role are required");
   }
 
+  if (role === "superadmin" && req.user.role !== "superadmin")
+    throw new ApiError(403, "Only superadmins can grant this role");
   if (!["admin", "superadmin", "manager", "agent"].includes(role)) {
     throw new ApiError(400, "Invalid staff role specified");
   }
@@ -196,7 +190,7 @@ export const createStaff = asyncHandler(async (req, res) => {
     password,
     role,
     department,
-    isActive: true
+    isActive: true,
   });
 
   res.status(201).json({ success: true, user: user.toSafeObject() });
@@ -209,8 +203,15 @@ export const updateUser = asyncHandler(async (req, res) => {
   const user = await User.findById(id);
   if (!user) throw new ApiError(404, "User not found");
 
+  if (user.id === String(req.user._id) && (role !== undefined || isActive !== undefined))
+    throw new ApiError(400, "You cannot change your own access");
+  if (req.user.role !== "superadmin" && (role === "superadmin" || user.role === "superadmin"))
+    throw new ApiError(403, "Only superadmins can manage this role");
+  if (isActive !== undefined && typeof isActive !== "boolean")
+    throw new ApiError(400, "Invalid account status");
+  if (role !== undefined && typeof role !== "string") throw new ApiError(400, "Invalid role");
   // Prevent modifying the last superadmin/admin if there's only one
-  if (user.role === "superadmin" && role && role !== "superadmin") {
+  if (user.role === "superadmin" && (isActive === false || (role && role !== "superadmin"))) {
     const superadminCount = await User.countDocuments({ role: "superadmin", isActive: true });
     if (superadminCount <= 1) {
       throw new ApiError(400, "Cannot change the role of the only active Super Admin");
@@ -223,12 +224,33 @@ export const updateUser = asyncHandler(async (req, res) => {
   if (isActive !== undefined) user.isActive = isActive;
   if (department !== undefined) user.department = department;
   if (password) {
-    if (password.length < 8) {
-      throw new ApiError(400, "Password must be at least 8 characters");
+    if (typeof password !== "string" || !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72) {
+      throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
     }
     user.password = password;
   }
 
+  const releaseTickets = user.isModified("isActive") && !user.isActive || user.isModified("role") && user.role === "customer";
+  if (["password", "role", "email", "isActive"].some((key) => user.isModified(key))) revoke(user, req.io);
   await user.save();
+  if (releaseTickets) {
+    await Ticket.updateMany({ assignedTo: user._id }, { $unset: { assignedTo: 1 } });
+    req.io?.to("staff").emit("tickets:changed");
+  }
   res.json({ success: true, user: user.toSafeObject() });
+});
+
+export const changePassword = asyncHandler(async (req, res) => {
+  const { currentPassword, password } = req.body;
+  if (typeof currentPassword !== "string" || typeof password !== "string" ||
+      !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72)
+    throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
+  const user = await User.findById(req.user._id).select("+password");
+  if (!user?.isActive || !(await user.comparePassword(currentPassword)))
+    throw new ApiError(403, "Current password is incorrect");
+  if (currentPassword === password) throw new ApiError(400, "Choose a different password");
+  user.password = password;
+  revoke(user, req.io);
+  await user.save();
+  res.sendStatus(204);
 });

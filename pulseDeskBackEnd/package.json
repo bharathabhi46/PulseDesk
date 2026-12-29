@@ -7,6 +7,8 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed": "node src/utils/seed.js",
+    "bootstrap:admin": "node src/utils/bootstrapAdmin.js",
+    "check:integrations": "node src/utils/checkIntegrations.js",
     "test": "vitest run"
   },
   "dependencies": {
