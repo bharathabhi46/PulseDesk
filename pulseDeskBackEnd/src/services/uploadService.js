@@ -1,3 +1,4 @@
+import { ApiError } from "../utils/apiError.js";
 import { Readable } from "stream";
 import fs from "fs/promises";
 import path from "path";
@@ -11,12 +12,12 @@ const uploadBuffer = (file) =>
         folder: "pulsedesk",
         resource_type: "auto",
         use_filename: true,
-        unique_filename: true
+        unique_filename: true,
       },
       (error, result) => {
         if (error) reject(error);
         else resolve(result);
-      }
+      },
     );
 
     Readable.from(file.buffer).pipe(stream);
@@ -28,7 +29,9 @@ export const uploadFiles = async (files = []) => {
   const cloudinaryReady = env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret;
 
   if (!cloudinaryReady) {
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
+    if (env.nodeEnv === "production")
+      throw new ApiError(503, "Attachment storage unavailable. Remove files or contact support.");
+    const uploadDir = env.uploadDir;
     await fs.mkdir(uploadDir, { recursive: true });
 
     const uploadedList = [];
@@ -43,7 +46,7 @@ export const uploadFiles = async (files = []) => {
         publicId: filename,
         resourceType: file.mimetype,
         originalName: file.originalname,
-        size: file.size
+        size: file.size,
       });
     }
     return uploadedList;
@@ -55,6 +58,6 @@ export const uploadFiles = async (files = []) => {
     publicId: result.public_id,
     resourceType: result.resource_type,
     originalName: files[index].originalname,
-    size: files[index].size
+    size: files[index].size,
   }));
 };
