@@ -28,7 +28,7 @@ function Workspace() {
     ["tickets", isStaff ? "Ticket inbox" : "My tickets", Inbox],
     ["notifications", "Notifications", Bell],
   ];
-  if (isStaff) links.push(["team", "People", Users]);
+  if (["admin", "superadmin"].includes(user.role)) links.push(["team", "People", Users]);
   links.push(["account", "Account", Settings]);
   return (
     <div className="workspace" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
@@ -46,7 +46,7 @@ function Workspace() {
             <X />
           </button>
         </div>
-        <p className="eyebrow mt-12 mb-3 px-3">Workspace</p>
+        <p className="eyebrow mt-12 mb-3 px-3">{user.role} workspace</p>
         <nav>
           {links.map(([url, label, Icon]) => (
             <NavLink key={url} to={"/" + url} onClick={() => setOpen(false)}>
