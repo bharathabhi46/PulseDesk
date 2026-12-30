@@ -1,6 +1,6 @@
 import { Settings, Bell, LayoutDashboard, LogOut, Menu, Plus, Inbox, Users, X } from "lucide-react";
 import { useState, useEffect } from "react";
-import { NavLink, Link, Outlet, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Link, Outlet, useLocation } from "react-router-dom";
 import { Brand } from "../components/Brand";
 import { useAuth } from "../context/AuthContext";
 import { SocketContext, useConnection } from "../hooks/useSocket";
@@ -23,11 +23,16 @@ function Workspace() {
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+  // Also catch saved dashboard links and the shared post-login redirect.
+  if (!isStaff && /^\/dashboard\/*$/i.test(pathname)) {
+    return <Navigate to="/tickets" replace />;
+  }
+
   const links = [
-    ["dashboard", "Overview", LayoutDashboard],
     ["tickets", isStaff ? "Ticket inbox" : "My tickets", Inbox],
     ["notifications", "Notifications", Bell],
   ];
+  if (isStaff) links.unshift(["dashboard", "Overview", LayoutDashboard]);
   if (["admin", "superadmin"].includes(user.role)) links.push(["team", "People", Users]);
   links.push(["account", "Account", Settings]);
   return (
@@ -89,9 +94,21 @@ function Workspace() {
           )}
         </header>
         <main key={pathname} className="mx-auto max-w-[1440px] p-4 sm:p-7 xl:p-9">
+          {!isStaff && pathname === "/tickets" && <CustomerRequests />}
           <Outlet context={{ data, error }} />
         </main>
       </div>
     </div>
+  );
+}
+
+function CustomerRequests() {
+  return (
+    <section className="mb-6">
+      <h2 className="text-2xl font-semibold tracking-tight">Your support requests</h2>
+      <p className="mt-1 text-slate-600">
+        Open a ticket to read replies, add a file or message support.
+      </p>
+    </section>
   );
 }
