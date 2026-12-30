@@ -29,7 +29,7 @@ export default function App() {
           <Route path="/tickets/new" element={<NewTicket />} />
           <Route path="/tickets/:id" element={<TicketDetail />} />
           <Route path="/notifications" element={<Notifications />} />
-          <Route element={<ProtectedRoute roles={["admin", "agent", "manager", "superadmin"]} />}>
+          <Route element={<ProtectedRoute roles={["admin", "superadmin"]} />}>
             <Route path="/team" element={<Team />} />
           </Route>
         </Route>

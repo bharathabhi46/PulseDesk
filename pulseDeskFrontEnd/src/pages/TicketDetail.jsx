@@ -10,7 +10,7 @@ import { formatDate, priorityClass, statusClass } from "../utils/format";
 
 export const TicketDetail = () => {
   const { id } = useParams();
-  const { isStaff } = useAuth();
+  const { isStaff, user } = useAuth();
   const socket = useSocket();
   const { data, error } = useFeed(`/tickets/${id}`);
   const { ticket, messages } = data || {};
@@ -23,7 +23,7 @@ export const TicketDetail = () => {
   const [staffList, setStaffList] = useState([]);
 
   useEffect(() => {
-    if (isStaff) {
+    if (isStaff && user.role !== "agent") {
       http
         .get("/auth/users")
         .then(({ data }) => {
@@ -34,7 +34,7 @@ export const TicketDetail = () => {
         })
         .catch((err) => console.error("Failed to load staff list", err));
     }
-  }, [isStaff]);
+  }, [isStaff, user.role]);
 
   useEffect(() => {
     if (!socket) return;
@@ -71,6 +71,23 @@ export const TicketDetail = () => {
       return false;
     }
   }
+  async function download(event, file) {
+    if (file.url) return;
+    event.preventDefault();
+    fail("");
+    try {
+      const { data } = await http.get("/tickets/" + id + "/files/" + encodeURIComponent(file.publicId), {
+        responseType: "blob",
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(data);
+      a.download = file.originalName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    } catch {
+      fail("Download failed. Check your ticket access and try again.");
+    }
+  }
   const sendReply = async (event) => {
     event.preventDefault();
     if (sending || (!reply.trim() && !files.length)) return;
@@ -79,7 +96,7 @@ export const TicketDetail = () => {
     payload.append("body", reply);
     if (isStaff && internal) payload.append("isInternal", "true");
     files.forEach((f) => payload.append("attachments", f));
-    if (await save(() => http.post(`/tickets/${id}/messages`, payload))) {
+    if (await save(() => http.post(`/tickets/${id}/messages`, payload, { timeout: 120000 }))) {
       setFiles([]);
       setReply("");
       setInternal(false);
@@ -122,12 +139,15 @@ export const TicketDetail = () => {
           {/* Ticket Level Attachments */}
           {ticket.attachments && ticket.attachments.length > 0 && (
             <div className="mt-5 border-t border-line pt-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Ticket Attachments</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Ticket Attachments
+              </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {ticket.attachments.map((file, idx) => (
                   <a
                     key={idx}
-                    href={file.url}
+                    href={file.url || "#download"}
+                    onClick={(e) => download(e, file)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-1.5 border border-line bg-surface hover:bg-ink/5 px-2.5 py-1.5 text-xs font-medium text-ink transition rounded"
@@ -167,12 +187,17 @@ export const TicketDetail = () => {
                   <div
                     key={message._id}
                     className={`max-w-[85%] p-3.5 border border-line ${
-                      message.isInternal ? "bg-amber-50 border-amber-200 ml-auto" : senderIsStaff ? "bg-white ml-auto" : "bg-surface mr-auto"
+                      message.isInternal
+                        ? "bg-amber-50 border-amber-200 ml-auto"
+                        : senderIsStaff
+                          ? "bg-white ml-auto"
+                          : "bg-surface mr-auto"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3 text-2xs text-slate-500">
                       <span className="font-bold capitalize text-ink">
-                        {message.isInternal && "Internal note · "}{message.sender?.name} · {message.sender?.role}
+                        {message.isInternal && "Internal note · "}
+                        {message.sender?.name} · {message.sender?.role}
                       </span>
                       <span>{formatDate(message.createdAt)}</span>
                     </div>
@@ -184,7 +209,8 @@ export const TicketDetail = () => {
                         {message.attachments.map((file, idx) => (
                           <a
                             key={idx}
-                            href={file.url}
+                            href={file.url || "#download"}
+                            onClick={(e) => download(e, file)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex items-center gap-1 border border-line bg-white hover:bg-ink/5 px-2 py-1 text-2xs text-ink transition rounded"
@@ -209,11 +235,15 @@ export const TicketDetail = () => {
           <form onSubmit={sendReply} className="border-t border-line p-4 space-y-2 bg-white">
             {isStaff && (
               <label className="flex items-center gap-2 text-sm font-medium">
-                <input type="checkbox" checked={internal} disabled={sending || files.length > 0}
+                <input
+                  type="checkbox"
+                  checked={internal}
+                  disabled={sending || files.length > 0}
                   onChange={(e) => {
                     setInternal(e.target.checked);
                     socket?.emit("typing", { ticketId: id, isTyping: false });
-                  }} />
+                  }}
+                />
                 Internal note · staff only, text only
               </label>
             )}
@@ -237,14 +267,30 @@ export const TicketDetail = () => {
               </div>
             )}
             <div className="flex gap-2">
-              <label hidden={internal} className="focus-ring flex items-center justify-center p-3 border border-line bg-surface hover:bg-ink/5 text-ink/65 hover:text-ink cursor-pointer transition rounded">
+              <label
+                title="Attach images, PDF or text up to 8 MB"
+                hidden={internal}
+                className={
+                  internal
+                    ? "hidden"
+                    : "focus-ring flex items-center justify-center p-3 border border-line bg-surface hover:bg-ink/5 text-ink/65 hover:text-ink cursor-pointer transition rounded"
+                }
+              >
                 <Paperclip size={18} />
                 <input
                   type="file"
                   disabled={internal || sending}
                   multiple
                   className="hidden"
-                  onChange={(event) => { setFiles([...files, ...event.target.files]); event.target.value = ""; }}
+                  accept="image/*,.pdf,.txt"
+                  onChange={(event) => {
+                    const selected = [...files, ...event.target.files];
+                    event.target.value = "";
+                    if (selected.length > 5 || selected.some((f) => !f.size || f.size > 8 * 1024 * 1024))
+                      return fail("Select up to five non-empty files, 8 MB each.");
+                    fail("");
+                    setFiles(selected);
+                  }}
                 />
               </label>
               <input
@@ -253,7 +299,8 @@ export const TicketDetail = () => {
                 value={reply}
                 onChange={(event) => {
                   setReply(event.target.value);
-                  if (!internal) socket?.emit("typing", { ticketId: id, isTyping: Boolean(event.target.value) });
+                  if (!internal)
+                    socket?.emit("typing", { ticketId: id, isTyping: Boolean(event.target.value) });
                 }}
                 disabled={sending}
               />
@@ -325,7 +372,9 @@ export const TicketDetail = () => {
                 <option value="in_progress">In progress</option>
                 <option value="waiting_on_customer">Waiting on customer</option>
                 <option value="resolved">Resolved</option>
-                <option value="closed">Closed</option>
+                {(user.role !== "agent" || ticket.status === "closed") && (
+                  <option value="closed">Closed</option>
+                )}
               </select>
             </label>
             <label className="mt-4 block text-sm">
@@ -342,13 +391,24 @@ export const TicketDetail = () => {
               </select>
             </label>
             <label className="mt-4 block text-sm">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Assigned To</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Assigned To
+              </span>
               <select
                 className="focus-ring mt-1 w-full border border-line bg-surface px-3 py-2 rounded"
+                disabled={user.role === "agent" && ticket.assignedTo && ticket.assignedTo._id !== user._id}
                 value={ticket.assignedTo?._id || ticket.assignedTo || ""}
                 onChange={(event) => handleAssignChange(event.target.value)}
               >
                 <option value="">Unassigned</option>
+                {user.role === "agent" && <option value={user._id}>Assign to me</option>}
+                {ticket.assignedTo &&
+                  ticket.assignedTo._id !== user._id &&
+                  !staffList.some((s) => s._id === ticket.assignedTo._id) && (
+                    <option disabled value={ticket.assignedTo._id}>
+                      {ticket.assignedTo.name}
+                    </option>
+                  )}
                 {staffList.map((staff) => (
                   <option key={staff._id} value={staff._id}>
                     {staff.name} ({staff.role})

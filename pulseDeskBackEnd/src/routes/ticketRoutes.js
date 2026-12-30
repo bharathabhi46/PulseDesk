@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  attachment,
   assignTicket,
   createTicket,
   getAnalytics,
@@ -14,6 +15,7 @@ import { upload } from "../middleware/upload.js";
 const router = express.Router();
 
 router.use(protect);
+router.get("/:id/files/:fileId", attachment);
 router.get("/analytics", authorize("superadmin", "manager", "admin", "agent"), getAnalytics);
 router.route("/").get(listTickets).post(upload.array("attachments", 5), createTicket);
 router

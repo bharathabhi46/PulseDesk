@@ -6,7 +6,7 @@ import Notification from "../models/Notification.js";
 import Ticket from "../models/Ticket.js";
 import User from "../models/User.js";
 import { sendMail } from "../services/mailService.js";
-import { uploadFiles } from "../services/uploadService.js";
+import { retainFiles, uploadFiles } from "../services/uploadService.js";
 import { ApiError } from "../utils/apiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -16,6 +16,7 @@ export const executeMessageCreation = async ({ ticketId, sender, body, files, is
 
   const isCustomer = sender.role === "customer";
   checkTicket(ticket, sender);
+  if (isInternal && isCustomer) throw new ApiError(403, "Notes are staff only");
   if (isInternal && files?.length) throw new ApiError(400, "Internal notes are text only");
   const attachments = await uploadFiles(files);
   const message = await Message.create({
@@ -27,6 +28,7 @@ export const executeMessageCreation = async ({ ticketId, sender, body, files, is
     readBy: [sender._id],
   });
 
+  await retainFiles(attachments);
   // Calculate response stats and reset status
   if (!ticket.firstResponseAt && !isCustomer && !isInternal) {
     ticket.firstResponseAt = new Date();
@@ -35,7 +37,7 @@ export const executeMessageCreation = async ({ ticketId, sender, body, files, is
   ticket.status = isCustomer ? "open" : ticket.status;
   await ticket.save();
 
-  const populated = await message.populate("sender", "name email role avatarUrl");
+  const populated = await message.populate("sender", "name role avatarUrl");
 
   // Manage notifications & emails
   const notificationsToCreate = [];

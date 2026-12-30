@@ -275,3 +275,96 @@ button:disabled {
     font-size: 24px;
   }
 }
+:root {
+  background: #f1f4f3;
+  color: #182e30;
+}
+.rail {
+  background: #102c2e;
+  overflow: auto;
+}
+.rail nav a {
+  color: #bed1cf;
+}
+.rail nav a.active {
+  background: #244847;
+  box-shadow: inset 3px 0 #78dfba;
+}
+.rail nav a.active svg,
+.rail .eyebrow {
+  color: #99e3cb;
+}
+.rail .avatar,
+.avatar {
+  background: #def3ea;
+  color: #124d45;
+}
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #fffffff5;
+  backdrop-filter: blur(12px);
+}
+.panel,
+.shadow-soft {
+  border-color: #dce5e1;
+  box-shadow: 0 2px 5px #163e3610;
+  border-radius: 14px;
+}
+.primary,
+button.bg-ink,
+.columns i {
+  background: #087268;
+}
+.primary:hover,
+button.bg-ink:hover {
+  background: #09584f;
+}
+.auth a,
+.stat svg,
+.text-mint {
+  color: #08675e;
+}
+.radar-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 18px 22px;
+  background: repeating-radial-gradient(circle at 85% 125%, transparent 0 16px, #9bf8db17 16px 17px), #114744;
+  color: white;
+}
+.ticketRow:hover {
+  background: #effaf6;
+}
+.ticketRow.labels {
+  background: #f6f9f8;
+}
+.ticketRow strong {
+  font-size: 14px;
+  letter-spacing: -0.015em;
+}
+.stat strong {
+  font-size: clamp(23px, 2.6vw, 36px);
+}
+#thread {
+  background: #f6f9f8;
+}
+#thread p,
+main strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .bar .primary {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .stat {
+    border-bottom: 1px solid #edf1ef;
+  }
+  .workspace main > section,
+  .workspace main > div,
+  .panel {
+    min-width: 0;
+  }
+}
