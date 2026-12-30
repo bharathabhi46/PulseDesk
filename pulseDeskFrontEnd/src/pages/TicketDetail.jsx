@@ -20,6 +20,8 @@ export const TicketDetail = () => {
   const [files, setFiles] = useState([]);
   const [typing, setTyping] = useState(null);
   const [sending, setSending] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [staffList, setStaffList] = useState([]);
 
   useEffect(() => {
@@ -107,6 +109,15 @@ export const TicketDetail = () => {
   const updateTicket = (key, value) => save(() => http.patch(`/tickets/${id}`, { [key]: value }));
   const handleAssignChange = (value) =>
     save(() => http.patch(`/tickets/${id}/assign`, { agentId: value || null }));
+  async function saveEdit(event) {
+    event.preventDefault();
+    if (savingEdit) return;
+    setSavingEdit(true);
+    if (await save(() => http.patch("/tickets/" + id + "/request", draft))) setDraft(null);
+    setSavingEdit(false);
+  }
+  const editable = user.role === "customer" && ticket?.customer?._id === user._id &&
+    ticket.status === "open" && !ticket.assignedTo && !ticket.firstResponseAt;
   if (!ticket) return <p>{error || "Loading ticket…"}</p>;
   return (
     <div className={isStaff ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]" : "max-w-4xl mx-auto"}>
@@ -127,7 +138,7 @@ export const TicketDetail = () => {
 
           <div className="mt-4 grid gap-3 text-sm text-ink/60 sm:grid-cols-2">
             <span>
-              Customer: <strong>{ticket.customer?.name}</strong>
+              {isStaff ? <>Requester · <strong>{ticket.customer?.name}</strong></> : <strong>Submitted by you</strong>}
             </span>
             <span>
               Assigned: <strong>{ticket.assignedTo?.name || "Unassigned"}</strong>
@@ -136,6 +147,39 @@ export const TicketDetail = () => {
             <span>Updated: {formatDate(ticket.updatedAt)}</span>
           </div>
 
+          {!isStaff && (
+            <div className="mt-4 border-t border-line pt-4">
+              {editable && draft ? (
+                <form className="space-y-3" onSubmit={saveEdit}>
+                  <label className="block font-medium">Title
+                    <input required maxLength={160} className="mt-1 w-full border p-2 font-normal"
+                      value={draft.title} onChange={e => setDraft({...draft, title:e.target.value})} />
+                  </label>
+                  <label className="block font-medium">Description
+                    <textarea required maxLength={20000} rows={5} className="mt-1 w-full border p-2 font-normal"
+                      value={draft.description} onChange={e => setDraft({...draft, description:e.target.value})} />
+                  </label>
+                  <small>The original description stays in the conversation.</small>
+                  <div className="flex gap-4">
+                    <button className="primary" disabled={savingEdit || !draft.title.trim() || !draft.description.trim()}>
+                      {savingEdit ? "Saving…" : "Save changes"}
+                    </button>
+                    <button type="button" disabled={savingEdit} onClick={() => { setDraft(null); fail(""); }}>Cancel</button>
+                  </div>
+                </form>
+              ) : editable ? (
+                <div className="flex flex-wrap gap-3 items-center">
+                  <button type="button" className="border border-teal-700 px-4 py-2 text-teal-800 font-semibold"
+                    onClick={() => setDraft({title:ticket.title, description:ticket.description, updatedAt:ticket.updatedAt})}>
+                    Edit ticket
+                  </button>
+                  <small>You can edit the title and description until support takes the ticket or replies.</small>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-600">This request is locked for editing. Add a reply below to share corrections.</p>
+              )}
+            </div>
+          )}
           {/* Ticket Level Attachments */}
           {ticket.attachments && ticket.attachments.length > 0 && (
             <div className="mt-5 border-t border-line pt-3">
