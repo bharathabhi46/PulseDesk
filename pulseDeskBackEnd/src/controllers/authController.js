@@ -29,7 +29,12 @@ export const signup = asyncHandler(async (req, res) => {
   if (![name, email, password].every((value) => typeof value === "string" && value.trim())) {
     throw new ApiError(400, "All fields are required");
   }
-  if (typeof password !== "string" || !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72) {
+  if (
+    typeof password !== "string" ||
+    !password.trim() ||
+    password.length < 8 ||
+    Buffer.byteLength(password) > 72
+  ) {
     throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
   }
 
@@ -46,7 +51,7 @@ export const login = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Email and password are required");
   }
 
-  const user = await User.findOne({ email }).select("+password");
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select("+password");
   if (!user || !(await user.comparePassword(password))) {
     throw new ApiError(401, "Invalid email or password");
   }
@@ -65,9 +70,10 @@ export const me = asyncHandler(async (req, res) => {
 });
 
 export const listUsers = asyncHandler(async (req, res) => {
-  const users = await User.find(
-    ["superadmin", "admin"].includes(req.user.role) ? {} : { role: { $ne: "customer" } },
-  ).sort({ createdAt: -1 });
+  const manager = req.user.role === "manager";
+  const users = await User.find(manager ? { role: "agent", isActive: true } : {})
+    .select(manager ? "name role isActive department" : "")
+    .sort({ createdAt: -1 });
   res.json({ success: true, users: users.map((u) => u.toSafeObject()) });
 });
 
@@ -142,7 +148,12 @@ export const resetPassword = asyncHandler(async (req, res) => {
   if (typeof token !== "string" || !token || typeof password !== "string" || !password.trim()) {
     throw new ApiError(400, "Token and new password are required");
   }
-  if (typeof password !== "string" || !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72) {
+  if (
+    typeof password !== "string" ||
+    !password.trim() ||
+    password.length < 8 ||
+    Buffer.byteLength(password) > 72
+  ) {
     throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
   }
 
@@ -175,9 +186,9 @@ export const createStaff = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Name, email, password, and role are required");
   }
 
-  if (role === "superadmin" && req.user.role !== "superadmin")
+  if (["superadmin", "admin"].includes(role) && req.user.role !== "superadmin")
     throw new ApiError(403, "Only superadmins can grant this role");
-  if (!["admin", "superadmin", "manager", "agent"].includes(role)) {
+  if (!["admin", "superadmin", "manager", "agent", "customer"].includes(role)) {
     throw new ApiError(400, "Invalid staff role specified");
   }
 
@@ -203,13 +214,13 @@ export const updateUser = asyncHandler(async (req, res) => {
   const user = await User.findById(id);
   if (!user) throw new ApiError(404, "User not found");
 
-  if (user.id === String(req.user._id) && (role !== undefined || isActive !== undefined))
-    throw new ApiError(400, "You cannot change your own access");
-  if (req.user.role !== "superadmin" && (role === "superadmin" || user.role === "superadmin"))
+  if (user.id === String(req.user._id)) throw new ApiError(400, "You cannot change your own access");
+  if (req.user.role !== "superadmin" && [role, user.role].some((r) => ["admin", "superadmin"].includes(r)))
     throw new ApiError(403, "Only superadmins can manage this role");
   if (isActive !== undefined && typeof isActive !== "boolean")
     throw new ApiError(400, "Invalid account status");
-  if (role !== undefined && typeof role !== "string") throw new ApiError(400, "Invalid role");
+  if (role !== undefined && !["superadmin", "admin", "manager", "agent", "customer"].includes(role))
+    throw new ApiError(400, "Invalid role");
   // Prevent modifying the last superadmin/admin if there's only one
   if (user.role === "superadmin" && (isActive === false || (role && role !== "superadmin"))) {
     const superadminCount = await User.countDocuments({ role: "superadmin", isActive: true });
@@ -223,14 +234,20 @@ export const updateUser = asyncHandler(async (req, res) => {
   if (role !== undefined) user.role = role;
   if (isActive !== undefined) user.isActive = isActive;
   if (department !== undefined) user.department = department;
-  if (password) {
-    if (typeof password !== "string" || !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72) {
+  if (password !== undefined) {
+    if (
+      typeof password !== "string" ||
+      !password.trim() ||
+      password.length < 8 ||
+      Buffer.byteLength(password) > 72
+    ) {
       throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
     }
     user.password = password;
   }
 
-  const releaseTickets = user.isModified("isActive") && !user.isActive || user.isModified("role") && user.role === "customer";
+  const releaseTickets =
+    (user.isModified("isActive") && !user.isActive) || (user.isModified("role") && user.role === "customer");
   if (["password", "role", "email", "isActive"].some((key) => user.isModified(key))) revoke(user, req.io);
   await user.save();
   if (releaseTickets) {
@@ -242,8 +259,13 @@ export const updateUser = asyncHandler(async (req, res) => {
 
 export const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, password } = req.body;
-  if (typeof currentPassword !== "string" || typeof password !== "string" ||
-      !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72)
+  if (
+    typeof currentPassword !== "string" ||
+    typeof password !== "string" ||
+    !password.trim() ||
+    password.length < 8 ||
+    Buffer.byteLength(password) > 72
+  )
     throw new ApiError(400, "Use at least 8 characters and at most 72 bytes");
   const user = await User.findById(req.user._id).select("+password");
   if (!user?.isActive || !(await user.comparePassword(currentPassword)))
@@ -253,4 +275,36 @@ export const changePassword = asyncHandler(async (req, res) => {
   revoke(user, req.io);
   await user.save();
   res.sendStatus(204);
+});
+
+export const setupLink = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user?.isActive) throw new ApiError(400, "Activate this account first.");
+  if (
+    user.id === req.user.id ||
+    (req.user.role !== "superadmin" && ["admin", "superadmin"].includes(user.role))
+  )
+    throw new ApiError(403, "You cannot reset this account.");
+  const token = crypto.randomBytes(32).toString("hex");
+  const updated = await User.updateOne(
+    { _id: user._id, role: user.role, isActive: true, sessionVersion: user.sessionVersion },
+    { $set: { passwordResetToken: digest(token), passwordResetExpires: new Date(Date.now() + 600000) } },
+  );
+  if (!updated.matchedCount) throw new ApiError(409, "Account changed. Refresh and retry.");
+  res.set("Cache-Control", "no-store").json({ url: env.clientUrl + "/reset-password#" + token });
+});
+
+export const testEmail = asyncHandler(async (_req, res) => {
+  const to = process.env.BREVO_SENDER_EMAIL?.trim();
+  if (!process.env.BREVO_API_KEY?.trim() || !to) throw new ApiError(503, "Brevo sender is not configured.");
+  try {
+    await sendMail({
+      to,
+      subject: "PulseDesk delivery check",
+      html: "<h2>PulseDesk</h2><p>Your support workspace can send email through Brevo.</p>",
+    });
+  } catch {
+    throw new ApiError(502, "Provider rejected the test. Check sender verification and API access.");
+  }
+  res.json({ success: true });
 });

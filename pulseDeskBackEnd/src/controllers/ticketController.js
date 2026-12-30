@@ -1,3 +1,4 @@
+import { incidents } from "../services/incidentService.js";
 import { changed, checkTicket, ticketScope, notify } from "../utils/access.js";
 import Message from "../models/Message.js";
 import Notification from "../models/Notification.js";
@@ -5,13 +6,19 @@ import Ticket from "../models/Ticket.js";
 import User from "../models/User.js";
 import { analyzeTicket } from "../services/aiService.js";
 import { sendMail } from "../services/mailService.js";
-import { uploadFiles } from "../services/uploadService.js";
+import { downloadFile, retainFiles, uploadFiles } from "../services/uploadService.js";
 import { ApiError } from "../utils/apiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
+const visible = (ticket, user) => {
+  if (user.role !== "customer") return ticket;
+  const item = ticket.toObject();
+  delete item.ai;
+  return item;
+};
 const ticketPopulate = [
-  { path: "customer", select: "name email role avatarUrl" },
-  { path: "assignedTo", select: "name email role avatarUrl department" },
+  { path: "customer", select: "name role avatarUrl" },
+  { path: "assignedTo", select: "name role avatarUrl" },
 ];
 
 export const createTicket = asyncHandler(async (req, res) => {
@@ -47,6 +54,7 @@ export const createTicket = asyncHandler(async (req, res) => {
     attachments,
   });
 
+  await retainFiles(attachments);
   const staff = await User.find({
     isActive: true,
     role: { $in: ["superadmin", "admin", "manager", "agent"] },
@@ -63,7 +71,7 @@ export const createTicket = asyncHandler(async (req, res) => {
 
   notifications.forEach((n) => notify(req.io, n));
   changed(req.io, ticket);
-  res.status(201).json({ success: true, ticket: await ticket.populate(ticketPopulate) });
+  res.status(201).json({ success: true, ticket: visible(await ticket.populate(ticketPopulate), req.user) });
 });
 
 export const listTickets = asyncHandler(async (req, res) => {
@@ -72,7 +80,11 @@ export const listTickets = asyncHandler(async (req, res) => {
   if (req.query.priority) query.priority = req.query.priority;
 
   const tickets = await Ticket.find(query).populate(ticketPopulate).sort({ updatedAt: -1 });
-  res.json({ success: true, tickets });
+  res.json({
+    success: true,
+    incidents: req.user.role === "customer" ? undefined : incidents(tickets),
+    tickets: tickets.map((ticket) => visible(ticket, req.user)),
+  });
 });
 
 export const getTicket = asyncHandler(async (req, res) => {
@@ -82,16 +94,21 @@ export const getTicket = asyncHandler(async (req, res) => {
     ticket: ticket._id,
     ...(req.user.role === "customer" ? { isInternal: { $ne: true } } : {}),
   })
-    .populate("sender", "name email role avatarUrl")
+    .populate("sender", "name role avatarUrl")
     .sort({ createdAt: 1 });
 
-  res.json({ success: true, ticket, messages });
+  res.json({ success: true, ticket: visible(ticket, req.user), messages });
 });
 
 export const updateTicket = asyncHandler(async (req, res) => {
   const ticket = await Ticket.findById(req.params.id);
   checkTicket(ticket, req.user);
 
+  if (
+    req.user.role === "agent" &&
+    (req.body.status === "closed" || req.body.category !== undefined || req.body.tags !== undefined)
+  )
+    throw new ApiError(403, "Only supervisors can close or reclassify tickets");
   const allowed = ["status", "priority", "category", "tags"];
   allowed.forEach((field) => {
     if (req.body[field] !== undefined) ticket[field] = req.body[field];
@@ -122,6 +139,14 @@ export const assignTicket = asyncHandler(async (req, res) => {
   const ticket = await Ticket.findById(req.params.id);
   checkTicket(ticket, req.user);
 
+  const id = req.body.agentId;
+  if (id !== null && (typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id)))
+    throw new ApiError(400, "Choose a valid assignee");
+  if (req.user.role === "agent") {
+    if ((id && id !== req.user.id) || (ticket.assignedTo && String(ticket.assignedTo) !== req.user.id))
+      throw new ApiError(403, "Agents can only claim or release their own work");
+    ticket.$where = { assignedTo: ticket.assignedTo || null };
+  }
   if (!req.body.agentId) {
     ticket.assignedTo = null;
     await ticket.save();
@@ -133,7 +158,7 @@ export const assignTicket = asyncHandler(async (req, res) => {
   const agent = await User.findOne({
     _id: req.body.agentId,
     isActive: true,
-    role: { $in: ["superadmin", "admin", "manager", "agent"] },
+    role: req.user.role === "manager" ? "agent" : { $in: ["superadmin", "admin", "manager", "agent"] },
   });
   if (!agent) throw new ApiError(400, "Assigned user must be a staff member");
 
@@ -198,4 +223,18 @@ export const getAnalytics = asyncHandler(async (req, res) => {
       bySentiment: sentimentMetrics,
     },
   });
+});
+
+export const attachment = asyncHandler(async (req, res) => {
+  const ticket = await Ticket.findById(req.params.id);
+  checkTicket(ticket, req.user);
+  const { fileId } = req.params;
+  const message = await Message.findOne({
+    ticket: ticket._id,
+    isInternal: { $ne: true },
+    "attachments.publicId": fileId,
+  });
+  const file = [...ticket.attachments, ...(message?.attachments || [])].find((f) => f.publicId === fileId);
+  if (!file) throw new ApiError(404, "File not found");
+  await downloadFile(file, res);
 });
