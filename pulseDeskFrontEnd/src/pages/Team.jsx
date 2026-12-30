@@ -1,276 +1,268 @@
 import { useEffect, useState } from "react";
+import { UserPlus, Search, KeyRound } from "lucide-react";
 import { http } from "../api/http";
 import { useAuth } from "../context/AuthContext";
-import { UserPlus, UserCheck, UserX, Shield } from "lucide-react";
 
-export const Team = () => {
-  const { user: currentUser } = useAuth();
-  const [users, setUsers] = useState([]);
-
-  // Create staff form state
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "agent", department: "" });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const isAdmin = ["admin", "superadmin"].includes(currentUser?.role);
-
-  const fetchUsers = async () => {
-    try {
-      const { data } = await http.get("/auth/users");
-      setUsers(data.users);
-    } catch (err) {
-      setError(err.response?.data?.message || "Could not load the directory. Refresh to retry.");
-    }
-  };
-
+const roles = {
+  customer: "Own tickets, files and public replies",
+  agent: "Shared queue and own assignments • claim, reply and resolve",
+  manager: "All queues • assign agents, set priorities and close cases",
+  admin: "All queues • manage customers, agents and managers",
+  superadmin: "Full workspace • manage administrators and access",
+};
+const blank = { name: "", email: "", password: "", department: "", role: "agent" };
+export function Team() {
+  const { user } = useAuth();
+  const [users, set] = useState([]),
+    [query, search] = useState(""),
+    [form, edit] = useState(blank);
+  const [error, fail] = useState(""),
+    [busy, lock] = useState(false),
+    [notice, tell] = useState("");
+  const [link, show] = useState(null);
+  const allowed = Object.keys(roles).filter(
+    (role) => user.role === "superadmin" || !["admin", "superadmin"].includes(role),
+  );
+  async function load() {
+    const { data } = await http.get("/auth/users");
+    set(data.users);
+  }
   useEffect(() => {
-    fetchUsers();
+    load().catch(() => fail("Could not load accounts."));
   }, []);
-
-  const handleCreateStaff = async (event) => {
-    event.preventDefault();
-    setError("");
-    setSuccess("");
-    setLoading(true);
-
+  async function run(action) {
+    lock(true);
+    fail("");
+    tell("");
+    show(null);
     try {
-      await http.post("/auth/users", form);
-      setSuccess("Staff member created successfully!");
-      setForm({ name: "", email: "", password: "", role: "agent", department: "" });
-      fetchUsers();
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to create staff member.");
+      await action();
+      await load();
+    } catch (e) {
+      fail(e.response?.data?.message || "Could not complete request.");
     } finally {
-      setLoading(false);
+      lock(false);
     }
-  };
-
-  const handleToggleActive = async (user) => {
-    try {
-      await http.patch(`/auth/users/${user._id}`, { isActive: !user.isActive });
-      fetchUsers();
-    } catch (err) {
-      window.alert(err.response?.data?.message || "Failed to update user status.");
-    }
-  };
-
-  const handleRoleChange = async (userId, newRole) => {
-    try {
-      await http.patch(`/auth/users/${userId}`, { role: newRole });
-      fetchUsers();
-    } catch (err) {
-      window.alert(err.response?.data?.message || "Failed to update user role.");
-    }
-  };
-
-  const handleDepartmentChange = async (userId, newDept) => {
-    try {
-      await http.patch(`/auth/users/${userId}`, { department: newDept });
-    } catch (err) {
-      setError(err.response?.data?.message || "Department was not saved.");
-    }
-  };
-
+  }
+  const patch = (u, change) =>
+    run(async () => {
+      await http.patch("/auth/users/" + u._id, change);
+      tell("Updated " + u.name);
+    });
+  const filtered = users.filter((u) =>
+    Object.hasOwn(roles, query)
+      ? u.role === query
+      : [u.name, u.email, u.role, u.department].join(" ").toLowerCase().includes(query.toLowerCase()),
+  );
   return (
-    <div className={`grid gap-6 ${isAdmin ? "2xl:grid-cols-[minmax(0,1fr)_320px]" : "grid-cols-1"}`}>
-      {/* Users List Table */}
-      <section className="min-w-0 space-y-4">
-        <div className="flex items-center justify-between border-b border-line pb-2">
-          <h2 className="text-xl font-bold text-ink">Team Directory</h2>
-          <span className="text-xs text-ink/45">{users.length} members</span>
-        </div>
-        {error && <p role="alert">{error}</p>}
-        <div className="overflow-x-auto border border-line bg-white shadow-soft rounded">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead className="border-b border-line bg-surface text-ink/60">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Name</th>
-                <th className="px-4 py-3 font-semibold">Email</th>
-                <th className="px-4 py-3 font-semibold">Department</th>
-                <th className="px-4 py-3 font-semibold">Role</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                {isAdmin && <th className="px-4 py-3 font-semibold text-center">Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user) => (
-                <tr
-                  key={user._id}
-                  className="border-b border-line last:border-b-0 hover:bg-surface/20 transition"
-                >
-                  <td className="px-4 py-3 font-medium text-ink">
-                    <div className="flex items-center gap-1.5">
-                      {user.role === "superadmin" && <Shield size={14} className="text-coral" />}
-                      {user.name}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-ink/65">{user.email}</td>
-                  <td className="px-4 py-3 text-ink/65">
-                    {isAdmin && (currentUser.role === "superadmin" || user.role !== "superadmin") ? (
-                      <input
-                        type="text"
-                        defaultValue={user.department || ""}
-                        placeholder="e.g. Sales, Dev"
-                        onBlur={(e) => handleDepartmentChange(user._id, e.target.value)}
-                        className="bg-transparent border-b border-transparent hover:border-line focus:border-ink outline-none px-1 py-0.5 max-w-28 text-sm transition"
-                      />
-                    ) : (
-                      user.department || "General"
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {isAdmin &&
-                    user._id !== currentUser._id &&
-                    (currentUser.role === "superadmin" || user.role !== "superadmin") ? (
-                      <select
-                        value={user.role}
-                        onChange={(e) => handleRoleChange(user._id, e.target.value)}
-                        className="bg-transparent border border-line focus:border-ink outline-none p-1 text-sm rounded"
-                      >
-                        <option value="customer">Customer</option>
-                        <option value="agent">Agent</option>
-                        <option value="manager">Manager</option>
-                        <option value="admin">Admin</option>
-                        {currentUser.role === "superadmin" && <option value="superadmin">Super Admin</option>}
-                      </select>
-                    ) : (
-                      <span className="capitalize px-2 py-0.5 text-xs font-semibold bg-surface border border-line text-ink rounded">
-                        {user.role}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-ink/65">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold border ${
-                        user.isActive
-                          ? "bg-mint/10 border-mint/20 text-ink/80"
-                          : "bg-coral/10 border-coral/20 text-coral"
-                      }`}
-                    >
-                      {user.isActive ? "Active" : "Inactive"}
-                    </span>
-                  </td>
-                  {isAdmin && (
-                    <td className="px-4 py-3 text-center">
-                      {user._id !== currentUser._id &&
-                      (currentUser.role === "superadmin" || user.role !== "superadmin") ? (
-                        <button
-                          onClick={() => handleToggleActive(user)}
-                          className={`p-1.5 border rounded transition ${
-                            user.isActive
-                              ? "border-coral/20 text-coral hover:bg-coral/10"
-                              : "border-mint/20 text-mint hover:bg-mint/10"
-                          }`}
-                          title={user.isActive ? "Deactivate User" : "Activate User"}
-                        >
-                          {user.isActive ? <UserX size={15} /> : <UserCheck size={15} />}
-                        </button>
-                      ) : (
-                        <span className="text-2xs text-ink/40 font-medium">
-                          {user._id === currentUser._id ? "Current user" : "Restricted"}
-                        </span>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Admin User Management Sidebar */}
-      {isAdmin && (
-        <aside className="space-y-4">
-          <form
-            onSubmit={handleCreateStaff}
-            className="border border-line bg-white p-5 shadow-soft rounded space-y-4"
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-2xl">People & access</h2>
+        <button
+          disabled={busy}
+          className="text-teal-800 float-right p-2 border"
+          onClick={() =>
+            run(async () => {
+              await http.post("/auth/test-email");
+              tell("Brevo accepted a test email for the configured sender. Check delivery in Brevo.");
+            })
+          }
+        >
+          Test sender inbox
+        </button>
+        <p className="text-slate-500 mt-1">
+          Manage sign-in access and responsibilities. Account changes end existing sessions.
+        </p>
+      </div>
+      <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-3">
+        {Object.entries(roles).map(([role, summary]) => (
+          <button
+            key={role}
+            className={
+              "p-4 text-left border " +
+              (query === role ? "border-indigo-500 bg-indigo-50" : "bg-white border-line")
+            }
+            onClick={() => search(query === role ? "" : role)}
           >
-            <div className="flex items-center gap-2 text-ink border-b border-line pb-2 mb-2">
-              <UserPlus size={18} />
-              <h3 className="font-bold text-base">Add Staff Member</h3>
-            </div>
-
-            <label className="block text-sm">
-              <span className="text-ink/60 font-semibold">Name</span>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="focus-ring mt-1 w-full border border-line bg-surface px-3 py-2 rounded text-sm text-ink"
-                placeholder="Full Name"
-              />
-            </label>
-
-            <label className="block text-sm">
-              <span className="text-ink/60 font-semibold">Email</span>
-              <input
-                type="email"
-                required
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="focus-ring mt-1 w-full border border-line bg-surface px-3 py-2 rounded text-sm text-ink"
-                placeholder="email@pulsedesk.dev"
-              />
-            </label>
-
-            <label className="block text-sm">
-              <span className="text-ink/60 font-semibold">Temp Password</span>
-              <input
-                type="password"
-                minLength={8}
-                autoComplete="new-password"
-                required
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="focus-ring mt-1 w-full border border-line bg-surface px-3 py-2 rounded text-sm text-ink"
-                placeholder="Password (min 8 chars)"
-              />
-            </label>
-
-            <div className="grid gap-2 grid-cols-2">
-              <label className="block text-sm">
-                <span className="text-ink/60 font-semibold text-xs">Role</span>
-                <select
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  className="focus-ring mt-1 w-full border border-line bg-surface px-2 py-2 rounded text-sm text-ink"
-                >
-                  <option value="agent">Agent</option>
-                  <option value="manager">Manager</option>
-                  <option value="admin">Admin</option>
-                  {currentUser.role === "superadmin" && <option value="superadmin">Super Admin</option>}
-                </select>
-              </label>
-
-              <label className="block text-sm">
-                <span className="text-ink/60 font-semibold text-xs">Department</span>
-                <input
-                  type="text"
-                  value={form.department}
-                  onChange={(e) => setForm({ ...form, department: e.target.value })}
-                  className="focus-ring mt-1 w-full border border-line bg-surface px-2 py-2 rounded text-sm text-ink"
-                  placeholder="e.g. Success"
-                />
-              </label>
-            </div>
-
-            {success && (
-              <p className="border border-mint bg-mint/10 p-2.5 text-xs text-ink/80 rounded">{success}</p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="focus-ring w-full bg-ink hover:bg-ink/90 text-white font-semibold py-2.5 rounded text-sm disabled:opacity-60 transition"
-            >
-              {loading ? "Adding..." : "Add Staff Member"}
-            </button>
-          </form>
-        </aside>
+            <span className="flex justify-between font-semibold capitalize">
+              {role}
+              <b>{users.filter((u) => u.role === role && u.isActive).length} active</b>
+            </span>
+            <small className="block mt-2">{summary}</small>
+          </button>
+        ))}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {link && (
+        <div className="panel p-5 space-y-2">
+          <h2>Private setup link for {link.name}</h2>
+          <p>Share only with this person. Expires in 10 minutes and works once.</p>
+          <button
+            className="primary"
+            onClick={async () => {
+              try {
+                await window.navigator.clipboard.writeText(link.url);
+                tell("Link copied.");
+                show(null);
+              } catch {
+                fail("Clipboard access denied. Select the link below.");
+              }
+            }}
+          >
+            Copy link
+          </button>
+          <input
+            readOnly
+            type="password"
+            aria-label="Private setup link"
+            value={link.url}
+            onFocus={(e) => e.target.select()}
+            className="w-full"
+          />
+          <button onClick={() => show(null)}>Dismiss</button>
+        </div>
       )}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_285px] items-start">
+        <section className="panel">
+          <label className="flex gap-3 items-center p-4">
+            <Search size={16} />
+            <input
+              className="w-full"
+              placeholder="Find by name, email or role"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+          {filtered.map((u) => {
+            const canEdit = user._id !== u._id && allowed.includes(u.role);
+            return (
+              <article key={u._id} className="border-t border-line p-4 space-y-3">
+                <div className="flex flex-wrap gap-3 items-center">
+                  <div className="avatar">{u.name[0]}</div>
+                  <div className="flex-1 min-w-0">
+                    <strong>{u.name}</strong> {u._id === user._id && "· You"}
+                    <small className="block">{u.email}</small>
+                  </div>
+                  <span className={u.isActive ? "text-emerald-700" : "text-red-700"}>
+                    {u.isActive ? "Active" : "Inactive"}
+                  </span>
+                </div>
+                <div className="flex items-center flex-wrap gap-3 text-xs">
+                  {canEdit ? (
+                    <>
+                      <select
+                        disabled={busy}
+                        aria-label={"Role for " + u.name}
+                        className="border p-2 capitalize"
+                        value={u.role}
+                        onChange={(e) => {
+                          if (window.confirm("Change " + u.name + " to " + e.target.value + "?"))
+                            patch(u, { role: e.target.value });
+                        }}
+                      >
+                        {allowed.map((r) => (
+                          <option key={r}>{r}</option>
+                        ))}
+                      </select>
+                      <input
+                        key={u.department}
+                        aria-label={"Department for " + u.name}
+                        className="p-2 border w-28"
+                        placeholder="Department"
+                        defaultValue={u.department || ""}
+                        onBlur={(e) => {
+                          if (e.target.value !== (u.department || ""))
+                            patch(u, { department: e.target.value });
+                        }}
+                      />
+                      {u.isActive && (
+                        <button
+                          disabled={busy}
+                          className="flex items-center gap-1 text-indigo-700"
+                          onClick={() =>
+                            run(async () => {
+                              const { data } = await http.post("/auth/users/" + u._id + "/setup");
+                              show({ url: data.url, name: u.email });
+                              window.scrollTo(0, 0);
+                            })
+                          }
+                        >
+                          <KeyRound size={14} />
+                          Setup link
+                        </button>
+                      )}
+                      <button
+                        disabled={busy}
+                        className="ml-auto"
+                        onClick={() => {
+                          if (window.confirm((u.isActive ? "Deactivate " : "Activate ") + u.name + "?"))
+                            patch(u, { isActive: !u.isActive });
+                        }}
+                      >
+                        {u.isActive ? "Deactivate" : "Activate"}
+                      </button>
+                    </>
+                  ) : (
+                    <b className="capitalize">{u.role}</b>
+                  )}
+                  <small>
+                    Last sign-in · {u.lastSeenAt ? new Date(u.lastSeenAt).toLocaleDateString() : "No record"}
+                  </small>
+                </div>
+              </article>
+            );
+          })}
+          {!filtered.length && <p className="p-5">No matching accounts</p>}
+        </section>
+        <form
+          className="panel p-5 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(async () => {
+              await http.post("/auth/users", form);
+              tell(form.name + " can now sign in as " + form.role + ".");
+              edit(blank);
+              search("");
+            });
+          }}
+        >
+          <h2 className="flex items-center gap-2">
+            <UserPlus size={17} />
+            Add account
+          </h2>
+          {["name", "email", "department", "password"].map((k) => (
+            <label className="block capitalize" key={k}>
+              {k}
+              <input
+                type={k === "email" || k === "password" ? k : "text"}
+                autoComplete={k === "password" ? "new-password" : "off"}
+                minLength={k === "password" ? 8 : 1}
+                required={k !== "department"}
+                className="block border w-full p-2.5 mt-1"
+                value={form[k]}
+                onChange={(e) => edit({ ...form, [k]: e.target.value })}
+              />
+            </label>
+          ))}
+          <label className="block">
+            Role
+            <select
+              className="block capitalize w-full border p-2.5 mt-1"
+              value={form.role}
+              onChange={(e) => edit({ ...form, role: e.target.value })}
+            >
+              {allowed.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          </label>
+          <small className="block">{roles[form.role]}</small>
+          <button disabled={busy} className="primary w-full justify-center">
+            Create account
+          </button>
+        </form>
+      </div>
     </div>
   );
-};
+}

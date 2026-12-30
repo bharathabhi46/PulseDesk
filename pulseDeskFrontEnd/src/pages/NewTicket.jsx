@@ -9,6 +9,7 @@ export const NewTicket = () => {
   const [files, setFiles] = useState([]);
   const [saving, setSaving] = useState(false);
 
+  const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const submit = async (event) => {
     event.preventDefault();
@@ -18,7 +19,10 @@ export const NewTicket = () => {
     files.forEach((file) => payload.append("attachments", file));
     setError("");
     try {
-      const { data } = await http.post("/tickets", payload);
+      const { data } = await http.post("/tickets", payload, {
+        timeout: 120000,
+        onUploadProgress: (e) => setProgress(Math.round((e.progress || 0) * 100)),
+      });
       navigate(`/tickets/${data.ticket._id}`);
     } catch (e) {
       setError(e.response?.data?.message || "Could not create ticket. Try again.");
@@ -84,9 +88,37 @@ export const NewTicket = () => {
           className="hidden"
           type="file"
           multiple
-          onChange={(event) => setFiles([...event.target.files])}
+          accept="image/*,.pdf,.txt"
+          onChange={(event) => {
+            const selected = [...files, ...event.target.files];
+            event.target.value = "";
+            if (selected.length > 5 || selected.some((f) => !f.size || f.size > 8388608))
+              return setError("Select up to five non-empty files, 8 MB each.");
+            setFiles(selected);
+            setError("");
+          }}
         />
       </label>
+      <small>Up to 5 files · 8 MB each · images, PDFs or text</small>
+      {files.map((file, i) => (
+        <div key={i} className="flex gap-3 items-center border-b py-2">
+          <span className="truncate">{file.name}</span>
+          <small>{Math.ceil(file.size / 1024)} KB</small>
+          <button
+            type="button"
+            className="ml-auto"
+            disabled={saving}
+            onClick={() => setFiles(files.filter((_, j) => i !== j))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      {saving && files.length > 0 && (
+        <div role="status">
+          <progress max="100" value={progress} /> {progress === 100 ? "Saving files…" : progress + "%"}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <button
         disabled={saving}

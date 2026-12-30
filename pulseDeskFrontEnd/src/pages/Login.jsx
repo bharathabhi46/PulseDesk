@@ -26,7 +26,7 @@ export const Login = () => {
   };
 
   return (
-    <AuthScreen title="Welcome back" subtitle="Sign in to your support workspace.">
+    <AuthScreen title="Welcome back" subtitle="Use the email assigned to your workspace account.">
       <form onSubmit={submit} className="space-y-4">
         <Input
           label="Email"
@@ -57,9 +57,9 @@ export const Login = () => {
         </button>
       </form>
       <p className="mt-5 text-sm text-ink/60">
-        New here?{" "}
+        Need customer support?{" "}
         <Link className="font-semibold text-ink" to="/signup">
-          Create an account
+          Register as a customer
         </Link>
       </p>
     </AuthScreen>
@@ -80,14 +80,22 @@ export function AuthScreen({ title, subtitle, children }) {
         </div>
       </section>
       <aside className="art" aria-hidden="true">
+        <div className="absolute z-10 left-[9%] right-[9%] top-[9%] text-white">
+          <p className="tracking-[.2em] text-xs font-bold">PULSEDESK / OPERATIONS</p>
+          <p className="text-[clamp(36px,4vw,74px)] tracking-[-.055em] leading-[1.06] font-semibold mt-8">
+            Catch the pattern
+            <br />
+            behind the tickets.
+          </p>
+        </div>
         <svg viewBox="0 0 640 880" preserveAspectRatio="xMidYMid slice">
-          <rect width="640" height="880" fill="#dfe7ff" />
-          <circle cx="408" cy="293" r="151" fill="#ff956f" />
+          <rect width="640" height="880" fill="#102e30" />
+          <circle cx="408" cy="293" r="151" fill="#ffc576" />
           {Array.from({ length: 3 }, (_, j) => (
             <g key={j} transform={"translate(0 " + j * 100 + ")"}>
               <path
                 d={`M-40 ${330 + j * 60} C260 145 260 720 700 ${310 - j * 80}V900H-40Z`}
-                fill={["#98acff", "#475de5", "#19265c"][j]}
+                fill={["#66cab0", "#168674", "#073e3f"][j]}
               />
               {Array.from({ length: 32 }, (_, i) => (
                 <path
