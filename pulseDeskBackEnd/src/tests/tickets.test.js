@@ -6,7 +6,7 @@ import Message from "../models/Message.js";
 
 const mockIo = {
   emit: () => {},
-  to: () => ({ emit: () => {} })
+  to: () => ({ emit: () => {} }),
 };
 
 const app = createApp(mockIo);
@@ -28,38 +28,46 @@ describe("Tickets & Messages API", () => {
       name: "Customer 1",
       email: "cust1@test.com",
       password: "Password123!",
-      role: "customer"
+      role: "customer",
     });
     customerUser2 = await User.create({
       name: "Customer 2",
       email: "cust2@test.com",
       password: "Password123!",
-      role: "customer"
+      role: "customer",
     });
     agentUser = await User.create({
       name: "Agent 1",
       email: "agent1@test.com",
       password: "Password123!",
-      role: "agent"
+      role: "agent",
     });
     adminUser = await User.create({
       name: "Admin 1",
       email: "admin1@test.com",
       password: "Password123!",
-      role: "admin"
+      role: "admin",
     });
 
     // Obtain JWT tokens
-    const loginCust1 = await request(app).post("/api/auth/login").send({ email: "cust1@test.com", password: "Password123!" });
+    const loginCust1 = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "cust1@test.com", password: "Password123!" });
     customerToken1 = loginCust1.body.token;
 
-    const loginCust2 = await request(app).post("/api/auth/login").send({ email: "cust2@test.com", password: "Password123!" });
+    const loginCust2 = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "cust2@test.com", password: "Password123!" });
     customerToken2 = loginCust2.body.token;
 
-    const loginAgent = await request(app).post("/api/auth/login").send({ email: "agent1@test.com", password: "Password123!" });
+    const loginAgent = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "agent1@test.com", password: "Password123!" });
     agentToken = loginAgent.body.token;
 
-    const loginAdmin = await request(app).post("/api/auth/login").send({ email: "admin1@test.com", password: "Password123!" });
+    const loginAdmin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "admin1@test.com", password: "Password123!" });
     adminToken = loginAdmin.body.token;
   });
 
@@ -70,20 +78,23 @@ describe("Tickets & Messages API", () => {
         .set("Authorization", `Bearer ${customerToken1}`)
         .send({
           title: "Outage: database is completely down",
-          description: "We are getting 500 errors and cannot login at all. This is terrible and we are furious.",
-          category: "Technical"
+          description:
+            "We are getting 500 errors and cannot login at all. This is terrible and we are furious.",
+          category: "Technical",
         });
 
       expect(res.statusCode).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.ticket.title).toBe("Outage: database is completely down");
       expect(res.body.ticket.customer._id).toBe(String(customerUser1._id));
-      
+
       // Verify local rule-based triage fallback:
       // "outage" should trigger "urgent" priority
       expect(res.body.ticket.priority).toBe("urgent");
-      expect(res.body.ticket.ai.detectedPriority).toBe("urgent");
-      expect(res.body.ticket.ai.sentiment.label).toBe("angry");
+      expect(res.body.ticket.ai).toBeUndefined();
+      const stored = await Ticket.findById(res.body.ticket._id);
+      expect(stored.ai.detectedPriority).toBe("urgent");
+      expect(stored.ai.sentiment.label).toBe("angry");
 
       // Verify a default intro message was automatically posted to the ticket
       const messages = await Message.find({ ticket: res.body.ticket._id });
@@ -103,7 +114,7 @@ describe("Tickets & Messages API", () => {
         description: "Need help with billing.",
         customer: customerUser1._id,
         priority: "medium",
-        category: "Billing"
+        category: "Billing",
       });
 
       // Create ticket for customer 2
@@ -112,14 +123,12 @@ describe("Tickets & Messages API", () => {
         description: "Broken link on homepage.",
         customer: customerUser2._id,
         priority: "low",
-        category: "General"
+        category: "General",
       });
     });
 
     it("should restrict customer to only their own tickets", async () => {
-      const res = await request(app)
-        .get("/api/tickets")
-        .set("Authorization", `Bearer ${customerToken1}`);
+      const res = await request(app).get("/api/tickets").set("Authorization", `Bearer ${customerToken1}`);
 
       expect(res.statusCode).toBe(200);
       expect(res.body.tickets.length).toBe(1);
@@ -127,9 +136,7 @@ describe("Tickets & Messages API", () => {
     });
 
     it("should allow agents to see all unassigned tickets or their assigned tickets", async () => {
-      const res = await request(app)
-        .get("/api/tickets")
-        .set("Authorization", `Bearer ${agentToken}`);
+      const res = await request(app).get("/api/tickets").set("Authorization", `Bearer ${agentToken}`);
 
       expect(res.statusCode).toBe(200);
       // Both ticket1 and ticket2 are currently unassigned (assignedTo: null)
@@ -157,7 +164,7 @@ describe("Tickets & Messages API", () => {
       ticket = await Ticket.create({
         title: "Unassigned Ticket",
         description: "Need help.",
-        customer: customerUser1._id
+        customer: customerUser1._id,
       });
     });
 
@@ -226,7 +233,7 @@ describe("Tickets & Messages API", () => {
       ticket = await Ticket.create({
         title: "Ticket for Conversation",
         description: "Chat history test",
-        customer: customerUser1._id
+        customer: customerUser1._id,
       });
     });
 
@@ -265,8 +272,14 @@ describe("Tickets & Messages API", () => {
     beforeEach(async () => {
       await Ticket.create([
         { title: "T1", description: "D1", customer: customerUser1._id, status: "open", priority: "high" },
-        { title: "T2", description: "D2", customer: customerUser1._id, status: "in_progress", priority: "medium" },
-        { title: "T3", description: "D3", customer: customerUser1._id, status: "resolved", priority: "low" }
+        {
+          title: "T2",
+          description: "D2",
+          customer: customerUser1._id,
+          status: "in_progress",
+          priority: "medium",
+        },
+        { title: "T3", description: "D3", customer: customerUser1._id, status: "resolved", priority: "low" },
       ]);
     });
 
