@@ -1,63 +1,87 @@
+import { randomUUID } from "node:crypto";
+import mongoose from "mongoose";
 import { ApiError } from "../utils/apiError.js";
-import { Readable } from "stream";
-import fs from "fs/promises";
-import path from "path";
 import cloudinary from "../config/cloudinary.js";
 import { env } from "../config/env.js";
 
-const uploadBuffer = (file) =>
-  new Promise((resolve, reject) => {
+// One bounded document per file. Keep binary data out of ticket lists and chat history.
+const BlobFile = mongoose.model(
+  "TicketFile",
+  new mongoose.Schema({
+    bytes: { type: Buffer, required: true },
+    expires: { type: Date, expires: 0 },
+  }),
+);
+
+function uploadImage(file) {
+  return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: "pulsedesk",
-        resource_type: "auto",
-        use_filename: true,
-        unique_filename: true,
+        public_id: "pulsedesk-" + randomUUID(),
+        resource_type: "image",
+        type: "authenticated",
+        timeout: 12000,
       },
-      (error, result) => {
-        if (error) reject(error);
-        else resolve(result);
-      },
+      (error, result) => (error ? reject(error) : resolve(result)),
     );
-
-    Readable.from(file.buffer).pipe(stream);
+    stream.on("error", reject);
+    stream.end(file.buffer);
   });
+}
 
-export const uploadFiles = async (files = []) => {
-  if (!files.length) return [];
+export async function uploadFiles(files = []) {
+  if (files.some((file) => !file.size)) throw new ApiError(400, "Remove empty files before uploading.");
+  const { cloudName, apiKey, apiSecret } = env.cloudinary;
+  return Promise.all(
+    files.map(async (file) => {
+      const meta = { originalName: file.originalname, size: file.size };
+      if (cloudName && apiKey && apiSecret && /^image\/(png|jpeg|webp|gif)$/.test(file.mimetype)) {
+        try {
+          const image = await uploadImage(file);
+          if (!image?.public_id) throw Error("Missing asset ID");
+          return { ...meta, publicId: image.public_id, resourceType: "private-image" };
+        } catch {
+          console.warn("Image storage unavailable, using private database storage");
+        }
+      }
+      try {
+        const blob = await BlobFile.create({ bytes: file.buffer, expires: new Date(Date.now() + 3600000) });
+        return { ...meta, publicId: blob.id, resourceType: "private-file" };
+      } catch {
+        throw new ApiError(503, "Could not store attachment. Retry or remove the file.");
+      }
+    }),
+  );
+}
 
-  const cloudinaryReady = env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret;
+export async function retainFiles(files) {
+  const ids = files.filter((f) => f.resourceType === "private-file").map((f) => f.publicId);
+  if (ids.length) await BlobFile.updateMany({ _id: { $in: ids } }, { $unset: { expires: 1 } });
+}
 
-  if (!cloudinaryReady) {
-    if (env.nodeEnv === "production")
-      throw new ApiError(503, "Attachment storage unavailable. Remove files or contact support.");
-    const uploadDir = env.uploadDir;
-    await fs.mkdir(uploadDir, { recursive: true });
-
-    const uploadedList = [];
-    for (const file of files) {
-      const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname)}`;
-      const filePath = path.join(uploadDir, filename);
-      await fs.writeFile(filePath, file.buffer);
-
-      const cleanBaseUrl = env.backendUrl.endsWith("/") ? env.backendUrl.slice(0, -1) : env.backendUrl;
-      uploadedList.push({
-        url: `${cleanBaseUrl}/uploads/${filename}`,
-        publicId: filename,
-        resourceType: file.mimetype,
-        originalName: file.originalname,
-        size: file.size,
-      });
+export async function downloadFile(file, res) {
+  let bytes;
+  if (file.resourceType === "private-file") {
+    bytes = (await BlobFile.findById(file.publicId))?.bytes;
+  } else if (file.resourceType === "private-image") {
+    const url = cloudinary.url(file.publicId, {
+      type: "authenticated",
+      resource_type: "image",
+      secure: true,
+      sign_url: true,
+    });
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "error" });
+      if (!response.ok) throw Error();
+      bytes = Buffer.from(await response.arrayBuffer());
+    } catch {
+      throw new ApiError(502, "Image unavailable. Retry the download.");
     }
-    return uploadedList;
   }
-
-  const results = await Promise.all(files.map(uploadBuffer));
-  return results.map((result, index) => ({
-    url: result.secure_url,
-    publicId: result.public_id,
-    resourceType: result.resource_type,
-    originalName: files[index].originalname,
-    size: files[index].size,
-  }));
-};
+  if (!bytes) throw new ApiError(404, "File unavailable");
+  res
+    .set("Cache-Control", "private, no-store")
+    .attachment(file.originalName)
+    .type("application/octet-stream")
+    .send(bytes);
+}
