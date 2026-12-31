@@ -1,3 +1,4 @@
+import { family, signal } from "./patterns.js";
 // Fit a TF-IDF model on the caller's own queue. No ticket data leaves PulseDesk.
 const ignore = new Set(
   "the this that are can cannot with when from and please for have has help need issue error working not getting still after our your into but was now all using today again ticket".split(
@@ -49,6 +50,7 @@ export function incidents(queue, now = Date.now()) {
     }
     for (const [word, n] of vector) vector.set(word, n / Math.sqrt(sum));
   }
+  const families = docs.map(family);
   const edges = docs.map(() => []);
   for (let i = 0; i < docs.length; i++) {
     for (let j = i + 1; j < docs.length; j++) {
@@ -62,9 +64,11 @@ export function incidents(queue, now = Date.now()) {
           hits.push([word, product]);
         }
       }
-      if (score < 0.36 || hits.length < 2) continue;
+      const same = families[i] && families[i] === families[j];
+      if (!same && (score < 0.36 || hits.length < 2)) continue;
       const match = {
         score: Math.round(100 * score),
+        pattern: same ? signal(docs[i]) : undefined,
         terms: hits
           .sort((a, b) => b[1] - a[1])
           .slice(0, 4)
@@ -90,7 +94,7 @@ export function incidents(queue, now = Date.now()) {
     const reports = ids.map((id) => docs[id]);
     const people = new Set(reports.map((t) => String(t.customer?._id || t.customer))).size;
     const burst = reports.filter((t) => now - new Date(t.createdAt) <= 86400000).length;
-    const view = (m) => ({ id: docs[m.index]._id, score: m.score, terms: m.terms });
+    const view = (m) => ({ id: docs[m.index]._id, score: m.score, terms: m.terms, pattern: m.pattern });
     groups.push({
       anchor: docs[i]._id,
       people,
