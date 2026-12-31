@@ -14,7 +14,7 @@ import { upload } from "../middleware/upload.js";
 
 import Ticket from "../models/Ticket.js";
 import { analyzeTicket } from "../services/aiService.js";
-import { changed } from "../utils/access.js";
+import { changed, ticketScope } from "../utils/access.js";
 import { ApiError } from "../utils/apiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -28,6 +28,23 @@ router
   .route("/:id")
   .get(getTicket)
   .patch(authorize("superadmin", "manager", "admin", "agent"), updateTicket);
+// Staff may refresh a legacy analysis without changing priority or ticket ownership.
+router.post("/:id/analysis", authorize("superadmin", "admin", "manager", "agent"),
+  asyncHandler(async (req, res) => {
+    const filter = { _id: req.params.id, ...ticketScope(req.user) };
+    const ticket = await Ticket.findOne(filter).select("title description updatedAt").lean();
+    if (!ticket) throw new ApiError(404, "Ticket unavailable");
+    const ai = await analyzeTicket(ticket);
+    const updated = await Ticket.findOneAndUpdate(
+      { ...filter, updatedAt: ticket.updatedAt }, { $set: { ai } },
+      { new: true, runValidators: true, timestamps: false },
+    );
+    if (!updated) throw new ApiError(409, "Ticket changed. Refresh and try again.");
+    changed(req.io, updated);
+    res.sendStatus(204);
+  }),
+);
+
 // Keep customer corrections separate from the staff workflow endpoint.
 // Preserve the original submission in the conversation.
 router.patch(
