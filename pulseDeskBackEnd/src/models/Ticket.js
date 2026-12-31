@@ -32,6 +32,10 @@ const ticketSchema = new mongoose.Schema(
     attachments: [attachmentSchema],
     ai: {
       source: String,
+      topic: String,
+      evidence: { type: [String], default: undefined },
+      reason: String,
+      nextStep: String,
       summary: String,
       suggestedReply: String,
       sentiment: {
