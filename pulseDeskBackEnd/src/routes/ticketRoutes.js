@@ -1,3 +1,5 @@
+import operations from "../services/operations.js";
+import { syncIncident } from "../services/major.js";
 import express from "express";
 import {
   attachment,
@@ -21,6 +23,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 const router = express.Router();
 
 router.use(protect);
+router.use(operations);
 router.get("/:id/files/:fileId", attachment);
 router.get("/analytics", authorize("superadmin", "manager", "admin", "agent"), getAnalytics);
 router.route("/").get(listTickets).post(upload.array("attachments", 5), createTicket);
@@ -72,6 +75,7 @@ router.patch(
     const ticket = await Ticket.findOneAndUpdate(filter, { $set: { ...fields, ai } },
       { new: true, runValidators: true });
     if (!ticket) throw unavailable();
+    await syncIncident(ticket,req.io);
     changed(req.io, ticket);
     res.sendStatus(204);
   }),
