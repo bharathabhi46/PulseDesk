@@ -80,34 +80,22 @@ export function AuthScreen({ title, subtitle, children }) {
         </div>
       </section>
       <aside className="art" aria-hidden="true">
-        <div className="absolute z-10 left-[9%] right-[9%] top-[9%] text-white">
-          <p className="tracking-[.2em] text-xs font-bold">PULSEDESK / OPERATIONS</p>
-          <p className="text-[clamp(36px,4vw,74px)] tracking-[-.055em] leading-[1.06] font-semibold mt-8">
-            Catch the pattern
-            <br />
-            behind the tickets.
-          </p>
+        <div className="artCopy">
+          <p>PulseDesk / Support workspace</p>
+          <h2>From first report<br />to resolution.</h2>
         </div>
-        <svg viewBox="0 0 640 880" preserveAspectRatio="xMidYMid slice">
-          <rect width="640" height="880" fill="#102e30" />
-          <circle cx="408" cy="293" r="151" fill="#ffc576" />
-          {Array.from({ length: 3 }, (_, j) => (
-            <g key={j} transform={"translate(0 " + j * 100 + ")"}>
-              <path
-                d={`M-40 ${330 + j * 60} C260 145 260 720 700 ${310 - j * 80}V900H-40Z`}
-                fill={["#66cab0", "#168674", "#073e3f"][j]}
-              />
-              {Array.from({ length: 32 }, (_, i) => (
-                <path
-                  key={i}
-                  d={`M-40 ${330 + j * 60 + i * 7} C260 ${145 + i * 9} 260 ${720 + i * 3} 700 ${310 - j * 80 + i * 9}`}
-                  stroke="#fff"
-                  strokeOpacity=".4"
-                  fill="none"
-                />
-              ))}
+        <svg viewBox="0 0 640 520" preserveAspectRatio="xMidYMax slice">
+          <circle cx="458" cy="214" r="112" fill="#ffbd77"/>
+          {["#838bff","#505cdb","#30399a","#192258"].map((color,i) => (
+            <g key={color} transform={`translate(0 ${i*65})`}>
+              <path d={`M-10 230 Q160 ${i%2?440:50} 340 234 T690 220 V560 H-10Z`} fill={color}/>
+              {Array.from({length:13},(_,j) =>
+                <path key={j} d={`M-10 230 Q160 ${i%2?440:50} 340 234 T690 220`}
+                  transform={`translate(0 ${j*6})`} fill="none" stroke="#fff" strokeOpacity=".18"/>)}
             </g>
           ))}
+          <path d="M0 330H192L224 272L265 396L320 152L360 330H640" stroke="white" strokeWidth="3" fill="none" strokeLinejoin="round"/>
+          <circle cx="496" cy="330" r="8" fill="white"/>
         </svg>
       </aside>
     </main>

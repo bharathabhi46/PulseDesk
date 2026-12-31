@@ -15,6 +15,7 @@ export const TicketDetail = () => {
   const { data, error } = useFeed(`/tickets/${id}`);
   const { ticket, messages } = data || {};
   const [failure, fail] = useState("");
+  const [analyzing, setAnalyzing] = useState(false);
   const [internal, setInternal] = useState(false);
   const [reply, setReply] = useState("");
   const [files, setFiles] = useState([]);
@@ -120,7 +121,7 @@ export const TicketDetail = () => {
     ticket.status === "open" && !ticket.assignedTo && !ticket.firstResponseAt;
   if (!ticket) return <p>{error || "Loading ticket…"}</p>;
   return (
-    <div className={isStaff ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]" : "max-w-4xl mx-auto"}>
+    <div className={isStaff ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_354px]" : "max-w-4xl mx-auto"}>
       <section className="space-y-4 min-w-0">
         {failure && <p role="alert">{failure}</p>}
         {/* Ticket Header & Description */}
@@ -270,7 +271,7 @@ export const TicketDetail = () => {
                   </div>
                 );
               })}
-            {messages.length === 1 && messages[0].body === ticket.description && (
+            {(!messages.length || (messages.length === 1 && messages[0].body === ticket.description)) && (
               <p className="text-center text-sm text-ink/50 py-8">No replies yet.</p>
             )}
           </div>
@@ -339,7 +340,7 @@ export const TicketDetail = () => {
               </label>
               <input
                 className="focus-ring min-w-0 flex-1 border border-line bg-surface px-3 py-3 text-sm text-ink rounded"
-                placeholder={internal ? "Write a staff note…" : "Type a response…"}
+                id="replyBox" aria-label={internal ? "Internal note" : "Reply"} placeholder={internal ? "Write a staff note…" : "Type a response…"}
                 value={reply}
                 onChange={(event) => {
                   setReply(event.target.value);
@@ -361,44 +362,42 @@ export const TicketDetail = () => {
       </section>
 
       {/* Sidebar AI assist & controls */}
-      <aside className="flex flex-col-reverse justify-end gap-4">
+      <aside className="flex min-w-0 flex-col gap-4">
         {/* AI Assist Box */}
         {isStaff && (
-          <div className="border border-line bg-white p-5 shadow-soft">
-            <div className="mb-4 flex items-center gap-2 text-coral border-b border-line pb-2">
-              <Sparkles size={18} />
-              <h3 className="font-semibold text-ink">
-                {ticket.ai?.source === "openai" ? "AI analysis" : "Ticket summary"}
-              </h3>
+          <section className="panel analysis">
+            <header><Sparkles size={17}/><h2>Ticket analysis</h2>
+              <span>{ticket.ai?.source === "openai" ? "OpenAI" : ticket.ai?.topic ? "Local model" : "Legacy"}</span>
+            </header>
+            <div className="p-5">
+              {ticket.ai?.topic && <h3 className="text-lg font-semibold">{ticket.ai.topic}</h3>}
+              <p className="mt-1 text-slate-600">{ticket.ai?.summary || "Analyze this request to get a summary."}</p>
+              {!!ticket.ai?.evidence?.length && <div className="signals" aria-label="Topic keywords">
+                {ticket.ai.evidence.map(word => <span key={word}>{word}</span>)}
+              </div>}
+              <Info label="Suggested priority · Customer tone" value={
+                <div className="flex items-center gap-3 capitalize">
+                  <Badge className={priorityClass[ticket.ai?.detectedPriority]}>{ticket.ai?.detectedPriority || "medium"}</Badge>
+                  {ticket.ai?.sentiment?.label || "Unknown"}
+                </div>}/>
+              {ticket.ai?.reason && <Info label="Why this priority" value={ticket.ai.reason}/>}
+              {ticket.ai?.nextStep && <Info label="What to check" value={ticket.ai.nextStep}/>}
+              {ticket.ai?.suggestedReply && <details className="draftReply">
+                <summary>Review suggested reply</summary>
+                <p>{ticket.ai.suggestedReply}</p>
+                <button type="button" disabled={sending || internal} onClick={() => {
+                  setReply(previous => previous.trim() ? previous + " " + ticket.ai.suggestedReply : ticket.ai.suggestedReply);
+                  document.getElementById("replyBox")?.focus();
+                }}><Bot size={16}/>{internal ? "Switch to public reply first" : reply ? "Append to draft" : "Insert into reply"}</button>
+              </details>}
+              <button className="rerun" type="button" disabled={analyzing}
+                onClick={async () => {
+                  setAnalyzing(true);
+                  await save(() => http.post("/tickets/" + id + "/analysis"));
+                  setAnalyzing(false);
+                }}>{analyzing ? "Analyzing…" : ticket.ai?.topic ? "Refresh analysis" : "Analyze request"}</button>
             </div>
-            <Info label="Summary" value={ticket.ai?.summary || "No summary available"} />
-            <Info
-              label="Sentiment"
-              value={
-                ticket.ai?.sentiment?.label ? (
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="capitalize">{ticket.ai.sentiment.label}</span>
-                    <span className="text-xs text-slate-500">({ticket.ai.sentiment.score})</span>
-                  </span>
-                ) : (
-                  "Neutral"
-                )
-              }
-            />
-            <Info label="Auto Detected Priority" value={ticket.ai?.detectedPriority || "medium"} />
-            <Info label="Suggested reply" value={ticket.ai?.suggestedReply || "No suggestion"} />
-
-            {ticket.ai?.suggestedReply && (
-              <button
-                type="button"
-                onClick={() => setReply(ticket.ai.suggestedReply)}
-                className="focus-ring mt-4 flex w-full items-center justify-center gap-2 border border-ink hover:bg-ink/5 px-3 py-2.5 text-xs font-semibold transition"
-              >
-                <Bot size={16} />
-                Use suggested reply
-              </button>
-            )}
-          </div>
+          </section>
         )}
 
         {/* Ticket details for Staff */}

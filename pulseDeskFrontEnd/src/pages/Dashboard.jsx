@@ -46,7 +46,7 @@ export function Dashboard() {
             {isStaff ? "Queue overview" : "Welcome, " + user.name.split(" ")[0]}
           </h2>
         </div>
-        <Link to="/tickets" className="text-teal-800 font-medium">
+        <Link to="/tickets?view=active" className="text-teal-800 font-medium">
           {tickets.filter((t) => !["closed", "resolved"].includes(t.status)).length} active tickets →
         </Link>
       </header>
@@ -117,7 +117,8 @@ export function Dashboard() {
   );
 }
 function Distribution({ title, values, labels }) {
-  const colors = ["#087268", "#f3aa62", "#7ba79d", "#30aa89", "#94a3b8"];
+  const colors = title === "By priority" ? ["#cf4058","#ed8738","#5966d9","#94a3b8"]
+    : ["#5061d9","#2394c7","#eea642","#16a581","#94a3b8"];
   const rows = labels.map((name, i) => ({
     name,
     color: colors[i],

@@ -34,16 +34,17 @@ export const NewTicket = () => {
   return (
     <form
       onSubmit={submit}
-      className="mx-auto max-w-3xl space-y-5 border border-line bg-white p-5 shadow-soft"
+      className="requestForm mx-auto max-w-3xl space-y-5 border border-line bg-white p-5 shadow-soft"
     >
       <div>
-        <h2 className="text-xl font-semibold text-ink">Create support ticket</h2>
+        <h2 className="text-xl font-semibold text-ink">How can we help?</h2>
         <p className="mt-1 text-sm text-ink/55">
           Include what happened, what you expected and any steps to reproduce it.
         </p>
       </div>
       <Field
-        label="Title"
+        label="Subject"
+        placeholder="Briefly describe the problem"
         maxLength={160}
         value={form.title}
         onChange={(title) => setForm({ ...form, title })}
@@ -53,6 +54,8 @@ export const NewTicket = () => {
         <span className="text-sm font-medium text-ink/70">Description</span>
         <textarea
           className="focus-ring mt-1 min-h-40 w-full border border-line bg-surface px-3 py-3"
+          placeholder="What happened? When did it start, and who is affected?"
+          maxLength={20000}
           value={form.description}
           onChange={(event) => setForm({ ...form, description: event.target.value })}
           required
@@ -71,7 +74,7 @@ export const NewTicket = () => {
             value={form.priority}
             onChange={(event) => setForm({ ...form, priority: event.target.value })}
           >
-            <option value="">Detect automatically</option>
+            <option value="">Automatic · based on impact</option>
             <option value="low">Low</option>
             <option value="medium">Medium</option>
             <option value="high">High</option>
@@ -79,13 +82,14 @@ export const NewTicket = () => {
           </select>
         </label>
       </div>
+      <p className="text-xs text-slate-600">Leave priority on automatic to use the ticket analysis. Keep passwords and verification codes out of your request.</p>
       <label className="flex cursor-pointer items-center justify-between gap-3 border border-dashed border-line bg-surface p-4">
         <span className="flex items-center gap-3 text-sm text-ink/65">
           <UploadCloud size={20} />
           {files.length ? `${files.length} file(s) selected` : "Upload screenshots, PDFs, or notes"}
         </span>
         <input
-          className="hidden"
+          className="sr-only"
           type="file"
           multiple
           accept="image/*,.pdf,.txt"
