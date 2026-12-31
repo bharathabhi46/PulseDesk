@@ -1,3 +1,4 @@
+import { syncIncident } from "../services/major.js";
 import { incidents } from "../services/incidentService.js";
 import { changed, checkTicket, ticketScope, notify } from "../utils/access.js";
 import Message from "../models/Message.js";
@@ -55,6 +56,7 @@ export const createTicket = asyncHandler(async (req, res) => {
   });
 
   await retainFiles(attachments);
+  await syncIncident(ticket,req.io);
   const staff = await User.find({
     isActive: true,
     role: { $in: ["superadmin", "admin", "manager", "agent"] },
@@ -117,6 +119,7 @@ export const updateTicket = asyncHandler(async (req, res) => {
   if (req.body.status && !["resolved", "closed"].includes(req.body.status)) ticket.resolvedAt = undefined;
   if (req.body.status === "resolved" && !ticket.resolvedAt) ticket.resolvedAt = new Date();
   await ticket.save();
+  if (req.body.category !== undefined || req.body.status==="open") await syncIncident(ticket,req.io);
 
   const populated = await ticket.populate(ticketPopulate);
   changed(req.io, ticket);
