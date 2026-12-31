@@ -1,5 +1,6 @@
 import http from "http";
-import OpenAI from "openai";
+import { demoAnalysis } from "./services/aiService.js";
+import mongoose from "mongoose";
 import cloudinary from "./config/cloudinary.js";
 import { Server } from "socket.io";
 import { connectDB } from "./config/db.js";
@@ -38,10 +39,30 @@ const bootstrap = async () => {
       void reportAccess("Cloudinary", Object.values(env.cloudinary).every(Boolean), () =>
         cloudinary.api.ping({ timeout: 10000 }),
       );
-      void reportAccess("OpenAI model", env.openAiKey, () =>
-        new OpenAI({ apiKey: env.openAiKey, timeout: 10000, maxRetries: 0 })
-          .models.retrieve("gpt-4o-mini"),
-      );
+      // Optional one-shot synthetic check. No ticket or customer data is read.
+      const checkId = process.env.PULSEDESK_GEMINI_CHECK;
+      if (checkId && process.env.GEMINI_API_KEY) {
+        void reportAccess("Gemini synthetic analysis", true, async () => {
+          const probes = mongoose.connection.collection("providerChecks");
+          const claim = await probes.updateOne(
+            { _id: "gemini:" + checkId },
+            { $setOnInsert: { startedAt: new Date() } },
+            { upsert: true },
+          );
+          if (!claim.upsertedCount) {
+            const previous = await probes.findOne({ _id: "gemini:" + checkId });
+            if (!previous?.valid) throw new Error("Previous check incomplete");
+            return console.info("Gemini synthetic response previously validated");
+          }
+          const result = await demoAnalysis(
+            { title: "Synthetic network interruption", description: "Demo router is offline. Five test clients cannot connect." },
+            [{ steps: "Check the test router indicator and confirm connectivity." }],
+          );
+          await probes.updateOne({ _id: claim.upsertedId }, { $set: { valid: !!result } });
+          if (!result) throw new Error("No valid structured answer");
+          console.info("Gemini synthetic response validated");
+        });
+      }
     }
   });
 };
