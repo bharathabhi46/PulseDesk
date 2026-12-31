@@ -1,3 +1,4 @@
+import { BeforeSubmit } from "./Intelligence";
 import { UploadCloud } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -83,6 +84,7 @@ export const NewTicket = () => {
         </label>
       </div>
       <p className="text-xs text-slate-600">Leave priority on automatic to use the ticket analysis. Keep passwords and verification codes out of your request.</p>
+      <BeforeSubmit form={form}/>
       <label className="flex cursor-pointer items-center justify-between gap-3 border border-dashed border-line bg-surface p-4">
         <span className="flex items-center gap-3 text-sm text-ink/65">
           <UploadCloud size={20} />

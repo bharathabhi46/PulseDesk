@@ -1,3 +1,4 @@
+import { Guidance } from "./Intelligence";
 import { useFeed } from "../hooks/useFeed";
 import { Bot, Paperclip, Send, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -400,6 +401,8 @@ export const TicketDetail = () => {
           </section>
         )}
 
+        <Guidance key={ticket._id} ticket={ticket} user={user} disabled={sending||internal}
+          append={text=>{setReply(prev=>prev.trim()?prev+" "+text:text);document.getElementById("replyBox")?.focus();}}/>
         {/* Ticket details for Staff */}
         {isStaff && (
           <div className="border border-line bg-white p-5 shadow-soft">

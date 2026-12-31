@@ -1,3 +1,4 @@
+import { Incidents, senior } from "./Intelligence";
 import { Radar, Hourglass, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Clock3, Layers, CheckCircle2, CircleDot } from "lucide-react";
@@ -50,6 +51,7 @@ export function Dashboard() {
           {tickets.filter((t) => !["closed", "resolved"].includes(t.status)).length} active tickets →
         </Link>
       </header>
+      {senior(user.role) && <Incidents />}
       {isStaff && <RadarPanel tickets={tickets} groups={data.incidents || []} />}
       <section className="panel grid grid-cols-2 xl:grid-cols-4">
         {stats.map(([Icon, label, value]) => (
@@ -197,7 +199,7 @@ function RadarPanel({ tickets, groups }) {
                   >
                     <span className="flex gap-2">
                       <strong className="truncate">{byId.get(m.id)?.title}</strong>
-                      <b className="ml-auto text-teal-800 whitespace-nowrap">{m.score}% match</b>
+                      <b className="ml-auto text-teal-800 whitespace-nowrap">{m.pattern || m.score+"% match"}</b>
                     </span>
                     <small>
                       {g.history.includes(m) ? "Past case" : "Related"} · {m.terms.join(" + ")}
