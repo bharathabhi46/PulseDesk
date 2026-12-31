@@ -275,96 +275,78 @@ button:disabled {
     font-size: 24px;
   }
 }
+
 :root {
-  background: #f1f4f3;
-  color: #182e30;
+  --accent:#394adc;
+  --stroke:#dfe4ee;
+  --muted:#58657e;
+  --nav:#131b34;
+  background:#f5f6fa;
+  color:#182139;
+  font-feature-settings:"cv11","ss01";
 }
-.rail {
-  background: #102c2e;
-  overflow: auto;
-}
-.rail nav a {
-  color: #bed1cf;
-}
-.rail nav a.active {
-  background: #244847;
-  box-shadow: inset 3px 0 #78dfba;
-}
-.rail nav a.active svg,
-.rail .eyebrow {
-  color: #99e3cb;
-}
-.rail .avatar,
-.avatar {
-  background: #def3ea;
-  color: #124d45;
-}
-.bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: #fffffff5;
-  backdrop-filter: blur(12px);
-}
-.panel,
-.shadow-soft {
-  border-color: #dce5e1;
-  box-shadow: 0 2px 5px #163e3610;
-  border-radius: 14px;
-}
-.primary,
-button.bg-ink,
-.columns i {
-  background: #087268;
-}
-.primary:hover,
-button.bg-ink:hover {
-  background: #09584f;
-}
-.auth a,
-.stat svg,
-.text-mint {
-  color: #08675e;
-}
-.radar-head {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 18px 22px;
-  background: repeating-radial-gradient(circle at 85% 125%, transparent 0 16px, #9bf8db17 16px 17px), #114744;
-  color: white;
-}
-.ticketRow:hover {
-  background: #effaf6;
-}
-.ticketRow.labels {
-  background: #f6f9f8;
-}
-.ticketRow strong {
-  font-size: 14px;
-  letter-spacing: -0.015em;
-}
-.stat strong {
-  font-size: clamp(23px, 2.6vw, 36px);
-}
-#thread {
-  background: #f6f9f8;
-}
-#thread p,
-main strong {
-  overflow-wrap: anywhere;
-}
-@media (max-width: 640px) {
-  .bar .primary {
-    font-size: 12px;
-    padding: 9px;
-  }
-  .stat {
-    border-bottom: 1px solid #edf1ef;
-  }
-  .workspace main > section,
-  .workspace main > div,
-  .panel {
-    min-width: 0;
-  }
+.rail {background:var(--nav); overflow:auto; padding:26px 16px 20px}
+.rail .eyebrow {color:#aab6d6; letter-spacing:.11em; font-size:10px}
+.rail nav a {padding:12px 14px; color:#c8d1ec; font-size:14px}
+.rail nav a.active {background:#303e70; box-shadow:inset 3px 0 #acb9ff}
+.rail nav a.active svg {color:#ced6ff}
+.rail nav a b {background:#e0e6ff; color:#253780; border-radius:9px; padding:1px 6px}
+.bar {position:sticky; top:0; z-index:20; box-shadow:0 1px 5px #18234405}
+.bar h1 {font-size:18px}
+.panel,.shadow-soft {border-color:var(--stroke);border-radius:14px;box-shadow:0 2px 5px #141f3e06}
+.primary,button.bg-ink {background:var(--accent); box-shadow:0 2px 4px #243fb724,inset 0 1px #ffffff29}
+.auth a,.text-mint,.workspace .text-teal-800 {color:var(--accent)}
+.art {background:#121c42;isolation:isolate;margin:14px;min-height:570px}
+.art svg {bottom:0;left:0;height:64%;width:100%}
+.artCopy {position:relative;margin:10%;color:white}
+.artCopy p {color:#b4c2ff;font-size:12px;letter-spacing:.15em;font-weight:620;text-transform:uppercase}
+.artCopy h2 {font-size:clamp(34px,min(4.2vw,7vh),76px);letter-spacing:-.055em;line-height:1.06;margin-top:26px;font-weight:580}
+.auth h1 {letter-spacing:-.045em}
+.auth button.bg-ink {min-height:48px}
+.auth form input {padding-block:14px}
+.radar-head {display:flex;align-items:center;gap:14px;padding:20px 22px;background:repeating-radial-gradient(ellipse at 110% 120%,transparent 0 15px,#b2bcff20 16px 17px),#202f64;color:white}
+.stat strong {font-size:clamp(24px,2.5vw,34px)}
+.stat:last-child {border:0}
+.ticketRow.labels {background:#f6f8fc;font-size:10px;color:var(--muted)}
+.ticketRow strong {letter-spacing:-.015em}
+a.ticketRow:hover {background:#f5f7ff;box-shadow:inset 3px 0 var(--accent)}
+#thread {background:#f6f8fc}
+#thread p,main strong {overflow-wrap:anywhere}
+.queue nav,.tools,.tools label,.results,.results button,.analysis header,.draftReply button,.signals {display:flex;align-items:center;gap:8px}
+.queue nav {padding:0 18px;border-bottom:1px solid var(--stroke);flex-wrap:wrap;gap:0 20px}
+.queue nav button {font-weight:560;padding:16px 2px;color:var(--muted);font-size:13px;border-radius:0;border-bottom:2px solid transparent}
+.queue nav b {margin-left:3px;padding:2px 6px;border-radius:6px;background:#eff2f8;font-size:11px;font-variant-numeric:tabular-nums}
+.queue nav [aria-pressed=true] {color:var(--accent);border-color:currentColor}
+.queue nav [aria-pressed=true] b {background:#e8ebff}
+.tools {padding:18px 18px 0;flex-wrap:wrap}
+.tools label,.tools select {padding:0 10px;border:1px solid #d7deeb;border-radius:8px;background:white;height:39px;font-size:13px;max-width:100%}
+.tools label {flex:1 1 205px;min-width:0;color:var(--muted)}
+.tools input {width:100%;outline:none;color:#1f2943}
+.tools select:focus-visible,.tools label:focus-within,.requestForm label:focus-within:has(input[type=file]) {outline:2px solid #7f90ff;outline-offset:1px}
+.results {justify-content:space-between;color:var(--muted);font-size:12px;padding:12px 19px}
+.results button,.emptyQueue button,.rerun {color:var(--accent);font-weight:600}
+.emptyQueue {display:flex;flex-direction:column;align-items:center;gap:10px;padding:clamp(38px,8vw,92px) 20px;text-align:center}
+.emptyQueue svg {color:#5262d6;margin-bottom:6px}
+.emptyQueue p {color:var(--muted);margin-bottom:8px}
+.requestForm {padding:clamp(18px,3vw,34px)}
+.requestForm label:has(input[type=file]) {background:#f6f8ff;border-color:#a8b7e0}
+.analysis header {padding:15px 18px;color:#eff1ff;background:#223269}
+.analysis header span {margin-left:auto;font-size:11px;color:#dae1ff}
+.analysis h3 {letter-spacing:-.03em}
+.signals {flex-wrap:wrap;gap:5px;margin:12px 0 3px}
+.signals span {background:#eef1ff;color:#3447a4;font-weight:540;padding:3px 7px;font-size:12px;border-radius:5px}
+.draftReply {background:#f3f6fc;padding:12px 14px;border-radius:9px;margin:12px 0}
+.draftReply summary {cursor:pointer;font-weight:610;font-size:13px}
+.draftReply p {color:#485673;margin:10px 0}
+.draftReply button {font-weight:600;color:var(--accent);font-size:13px}
+.rerun {font-size:13px;padding-block:4px}
+@media(max-width:640px){
+ .bar .primary {font-size:12px;padding:10px}
+ .tools {padding:12px 12px 0}
+ .tools label {flex-basis:100%}
+ .tools select {flex:1 1 42%;font-size:12px;padding:0 4px}
+ .queue nav {display:grid;grid-template-columns:1fr 1fr;gap:0 10px;padding:0 12px}
+ .queue nav button {font-size:12px;padding:11px 0;text-align:left}
+ .workspace main > section,.workspace main > div,.panel {min-width:0}
+ .requestForm button[type=submit],.requestForm button.bg-ink {width:100%}
 }
