@@ -1,4 +1,4 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import { env } from "../config/env.js";
 import fs from "fs/promises";
@@ -19,8 +19,9 @@ env.jwtSecret = "test-secret-value-longer-than-32-characters-123456789";
 
 beforeAll(async () => {
   // Start the in-memory MongoDB instance
-  mongod = await MongoMemoryServer.create({
-    instance: { args: ["--nounixsocket", "--setParameter", "diagnosticDataCollectionEnabled=false"] },
+  mongod = await MongoMemoryReplSet.create({
+    replSet: { count: 1 },
+    instanceOpts: [{ args: ["--nounixsocket", "--setParameter", "diagnosticDataCollectionEnabled=false"] }],
   });
   const uri = mongod.getUri();
 
